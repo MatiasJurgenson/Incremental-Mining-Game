@@ -192,6 +192,7 @@ int main(int argc, char* argv[]) {
   }
   win = glfwCreateWindow(window_width, window_height, "Incremental mining game", monitor, NULL);
 
+
   if (!win) {
     glfwTerminate();
     exit(EXIT_FAILURE);
@@ -242,7 +243,7 @@ int main(int argc, char* argv[]) {
 
   // upgrade menu
   ConnectedDotsNetwork dotsNetwork;
-  dotsNetwork.generateDots(200, WINDOW_WIDTH, WINDOW_HEIGHT);
+  dotsNetwork.generateDots(200, window_width, window_height);
 
   glClearColor(0.0f, 1.0f, 0.0f, 1.0f); // background color
   double previous_time = glfwGetTime();
@@ -259,19 +260,19 @@ int main(int argc, char* argv[]) {
       glClear(GL_COLOR_BUFFER_BIT);
 
       dotsNetwork.moveDots(delta_time * 100);
-      dotsNetwork.draw(shader_dots, 50.0f, true, WINDOW_WIDTH, WINDOW_HEIGHT);
+      dotsNetwork.draw(shader_dots, 50.0f, true, window_width, window_height);
 
       shader_block.use();
       shader_block.uniformMatrix4fv(
         "projection",
-        glm::ortho(0.0f, static_cast<float>(WINDOW_WIDTH),
-                   static_cast<float>(WINDOW_HEIGHT), 0.0f, -10.0f, 10.0f));
+        glm::ortho(0.0f, static_cast<float>(window_width),
+                   static_cast<float>(window_height), 0.0f, -10.0f, 10.0f));
       shader_block.uniformMatrix4fv("view", glm::mat4(1.0f));
 
       // blending for upgrade menu
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      draw_upgrade_menu(upgrade, BLOCK_SIZE, glm::vec2(WINDOW_WIDTH, WINDOW_HEIGHT), upgradeMenu);
+      draw_upgrade_menu(upgrade, BLOCK_SIZE, glm::vec2(window_width, window_height), upgradeMenu);
       glDisable(GL_BLEND);
 
       update_upgrade_stats(upgradeMenu);
@@ -291,21 +292,21 @@ int main(int argc, char* argv[]) {
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
       shader_block.uniformMatrix4fv("view", main_camera->view);
 
-      draw_world(world, WORLD_WIDTH, WORLD_HEIGHT, block, BLOCK_SIZE, .5f,
+      draw_world(world, world_width, world_height, block, BLOCK_SIZE, .5f,
                  glm::vec2(main_camera->position.x, main_camera->position.y),
-                 glm::vec2(WINDOW_WIDTH, WINDOW_HEIGHT));
+                 glm::vec2(window_width, window_height));
 
       // Character
       character.update(delta_time);
       
       // Collision: x-axis
       character.position.x += character.velocity.x * delta_time;
-      resolveCollision(character, playerCollision, world, BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, Axis::X);
+      resolveCollision(character, playerCollision, world, BLOCK_SIZE, world_width, world_height, Axis::X);
 
       // Collision: y-axis
       character.position.y += character.velocity.y * delta_time;
       character.onGround = false;
-      resolveCollision(character, playerCollision, world, BLOCK_SIZE, WORLD_WIDTH, WORLD_HEIGHT, Axis::Y);
+      resolveCollision(character, playerCollision, world, BLOCK_SIZE, world_width, world_height, Axis::Y);
 
       renderChar.draw(character);
 
