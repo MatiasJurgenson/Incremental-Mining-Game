@@ -168,12 +168,12 @@ int main(int argc, char* argv[]) {
     character.size
   };
 
+  // Camera
   float aspect = static_cast<float>(window_width) / window_height;
-  float zoom = 3;
+  float zoom = 2;
   float viewHeight = window_height * (1 / zoom);
   float viewWidth = aspect * viewHeight;
 
-  // Camera
   Camera* main_camera = new Camera(
     glm::ortho(-0.5f * viewWidth, 0.5f * viewWidth,
                0.5f * viewHeight, -0.5f * viewHeight,
