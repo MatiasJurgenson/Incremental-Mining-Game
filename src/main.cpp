@@ -13,18 +13,17 @@
 #include "characterRenderer.hpp"
 #include "collision.hpp"
 
-// for now define these as macros
-#define WORLD_WIDTH  64
-#define WORLD_HEIGHT 256
-#define PERLIN_WIDTH WORLD_WIDTH / 5
-#define PERLIN_HEIGHT WORLD_HEIGHT / 5
-#define WINDOW_WIDTH 1280
-#define WINDOW_HEIGHT 960
+const int world_width = 64;
+const int world_height = 256;
+const float perlin_width = static_cast<float>(world_width) / 5;
+const float perlin_height = static_cast<float>(world_height) / 5;
+int window_width = 1280;
+int window_height = 960;
 
 #define CONCAT_PATHS(A, B) A "/" B
 #define ADD_ROOT(B) CONCAT_PATHS(TASK_ROOT_PATH, B)
 
-std::vector<double> world(WORLD_WIDTH * WORLD_HEIGHT, 0);
+std::vector<double> world(world_width * world_height, 0);
 shader_prog shader(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/block.frag.glsl"));
 
 
@@ -34,10 +33,14 @@ struct Camera {
   glm::vec3 position;
   glm::mat4 projection;
   glm::mat4 view; 
-  Camera(glm::mat4 in_projection, glm::mat4 in_view) {
-    position = glm::vec3(0, 0, 5);
+  Camera(glm::mat4 in_projection, glm::vec3 subject) {
+    position = subject + glm::vec3(0, 0, 5);
     projection = in_projection;
-    view = in_view;
+    view = glm::lookAt(
+      position,
+      subject,
+      glm::vec3(0,1,0)
+    );
   }
 };
 
@@ -56,6 +59,7 @@ void init_keyboard(std::map<int, bool>& keyboard) {
 
 static void input(float delta_time, float speed, Camera* camera, Character& character) {
   // Camera
+  /*
   if (keyboard.at(GLFW_KEY_UP)) {
     camera->position.y -= speed * delta_time;
   }
@@ -68,6 +72,7 @@ static void input(float delta_time, float speed, Camera* camera, Character& char
   if (keyboard.at(GLFW_KEY_RIGHT)) {
     camera->position.x += speed * delta_time;
   }
+  */
 
   // Character
   glm::vec2 direction(0.0f);
@@ -86,8 +91,13 @@ static void input(float delta_time, float speed, Camera* camera, Character& char
   character.move(direction);
 }
 
-void update_camera(float delta_time, Camera* camera) {
-  camera->view = glm::translate(glm::mat4(1.f), -camera->position);
+void cameraUpdate(Camera* main_camera, Character& character) {
+  main_camera->position = glm::vec3(character.position, 5);
+  main_camera->view = glm::lookAt(
+    main_camera->position,
+    glm::vec3(character.position, 0),
+    glm::vec3(0, 1, 0)
+  );
 }
 
 // ---------- camera movement ----------
@@ -115,7 +125,17 @@ int main(int argc, char* argv[]) {
     exit(EXIT_FAILURE);
   }
 
-  win = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Incremental mining game", NULL, NULL);
+  bool isFullscreen = true;
+  GLFWmonitor* monitor = NULL;
+  const GLFWvidmode* mode = NULL;
+
+  if (isFullscreen) {
+    monitor = glfwGetPrimaryMonitor();
+    mode = glfwGetVideoMode(monitor);
+    window_width = mode->width;
+    window_height = mode->height;
+  }
+  win = glfwCreateWindow(window_width, window_height, "Incremental mining game", monitor, NULL);
 
   if (!win) {
     glfwTerminate();
@@ -132,18 +152,11 @@ int main(int argc, char* argv[]) {
 
   init_keyboard(keyboard);
 
-  Camera* main_camera = new Camera(
-    glm::ortho(0.f, static_cast<float>(WINDOW_WIDTH),
-               static_cast<float>(WINDOW_HEIGHT), 0.f,
-               -10.f, 10.f),
-    glm::mat4(1.f)
-  );
-
   glfwSetKeyCallback(win, key_callback);
 
   shader.use();
 
-  generate_world(world, WORLD_WIDTH, WORLD_HEIGHT, PERLIN_WIDTH, PERLIN_HEIGHT);
+  generate_world(world, world_width, world_height, perlin_width, perlin_height);
   block_renderer block = block_renderer(shader);
 
   // Character
@@ -155,6 +168,20 @@ int main(int argc, char* argv[]) {
     character.size
   };
 
+  // Camera
+  float aspect = static_cast<float>(window_width) / window_height;
+  float zoom = 2;
+  float viewHeight = window_height * (1 / zoom);
+  float viewWidth = aspect * viewHeight;
+
+  Camera* main_camera = new Camera(
+    glm::ortho(-0.5f * viewWidth, 0.5f * viewWidth,
+               0.5f * viewHeight, -0.5f * viewHeight,
+               -10.f, 10.f
+    ),
+    glm::vec3(character.position, 0)
+  );
+
   glClearColor(0.0f, 1.0f, 0.0f, 1.0f); // background color
   double previous_time = glfwGetTime();
   // main game loop
@@ -164,25 +191,24 @@ int main(int argc, char* argv[]) {
     double delta_time = current_time - previous_time;
 
     input(delta_time, 300.f, main_camera, character);
-
-    update_camera(delta_time, main_camera);
+    cameraUpdate(main_camera, character);
 
     shader.uniformMatrix4fv("projection", main_camera->projection);
     shader.uniformMatrix4fv("view", main_camera->view);
 
-    draw_world(world, WORLD_WIDTH, WORLD_HEIGHT, block, 20.f, .5f);
+    draw_world(world, world_width, world_height, block, 20.f, .5f);
 
     // Character
     character.update(delta_time);
     
     // Collision: x-axis
     character.position.x += character.velocity.x * delta_time;
-    resolveCollision(character, playerCollision, world, 20.0f, WORLD_WIDTH, WORLD_HEIGHT, Axis::X);
+    resolveCollision(character, playerCollision, world, 20.0f, world_width, world_height, Axis::X);
 
     // Collision: y-axis
     character.position.y += character.velocity.y * delta_time;
     character.onGround = false;
-    resolveCollision(character, playerCollision, world, 20.0f, WORLD_WIDTH, WORLD_HEIGHT, Axis::Y);
+    resolveCollision(character, playerCollision, world, 20.0f, world_width, world_height, Axis::Y);
 
     renderChar.draw(character);
 
