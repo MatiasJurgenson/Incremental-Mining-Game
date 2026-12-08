@@ -364,7 +364,6 @@ int main(int argc, char* argv[]) {
   GLuint jfaTextures[2] = {jfaTextureA, jfaTextureB};
   GLuint jfaFrameBuffers[2] = {jfaFrameBufferA, jfaFrameBufferB};
 
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 
   // main game loop
@@ -403,18 +402,14 @@ int main(int argc, char* argv[]) {
     } else if (SCREEN == "game") {
 
       shader_block.use();
-      glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+      glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       
-      input(delta_time, 300.0f, main_camera, character);
+      input(delta_time, SPEED, main_camera, character);
       camera_update(main_camera, character);
 
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
       shader_block.uniformMatrix4fv("view", main_camera->view);
-
-      draw_world(world, world_width, world_height, block, BLOCK_SIZE, .5f,
-                 glm::vec2(main_camera->position.x, main_camera->position.y),
-                 glm::vec2(window_width, window_height));
 
       // Character
       character.update(delta_time);
@@ -440,7 +435,10 @@ int main(int argc, char* argv[]) {
 
       //blocks dont emit light
       lightingShader.uniform3f("emission", 0.0f, 0.0f, 0.0f);
-      draw_world(world, world_width, world_height, block, 20.f, .5f, lightingShader);
+      draw_world(world, world_width, world_height, block, BLOCK_SIZE, .5f,
+                 glm::vec2(main_camera->position.x, main_camera->position.y),
+                 glm::vec2(window_width, window_height),
+                 lightingShader);
 
       //character emits light
       lightingShader.uniform3f("emission", 0.7f, 0.5f, 0.1f);
@@ -520,7 +518,7 @@ int main(int argc, char* argv[]) {
 
       // Render normal game
 
-      renderChar.draw(character);
+      //renderChar.draw(character);
     }
 
     glfwSwapBuffers(win);

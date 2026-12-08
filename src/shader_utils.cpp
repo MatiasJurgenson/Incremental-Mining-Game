@@ -402,9 +402,11 @@ void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotati
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->rocksTexture);
   shader.uniform1i("blockTexture", 0);
+  
+  const glm::ivec2 tile = block_tile(area);
+
   shader.uniform1i("tileIndexX", tile.x);
   shader.uniform1i("tileIndexY", tile.y);
-  const glm::ivec2 tile = block_tile(area);
   this->shader.uniform1i("tileIndexX", tile.x);
   this->shader.uniform1i("tileIndexY", tile.y);
 
