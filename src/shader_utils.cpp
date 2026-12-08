@@ -7,8 +7,11 @@
 #include <vector>
 #include <cstring>
 #include <stdlib.h>
+#include <algorithm>
+#include <cmath>
 
 #include "texture_util.h"
+#include "upgrades.hpp"
 using std::strcpy;
 
 namespace {
@@ -97,7 +100,22 @@ namespace {
     }
 }
 
-
+namespace {
+    glm::ivec2 upgrade_tile(int id) {
+        switch (id) {
+            case 0: return {0, 0}; // Mining Speed I
+            case 1: return {1, 0}; // Mining Speed II
+            case 2: return {2, 0}; // Mining Speed III
+            case 3: return {0, 1}; // Stamina I
+            case 4: return {1, 1}; // Stamina II
+            case 5: return {2, 1}; // Stamina III
+            case 6: return {0, 2}; // Sixth Sense I
+            case 7: return {1, 2}; // Sixth Sense II
+            case 8: return {2, 2}; // Sixth Sense III
+            default: throw std::out_of_range("Invalid upgrade id");
+        }
+    }
+}
 // ---------- code taken from labs ----------
 
 // -------- Utility functions --------------
@@ -115,6 +133,12 @@ block_renderer::block_renderer(shader_prog& sp) : shader(sp) {
     this->rocksTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/Rocks.png");
 
     this->init_block();
+}
+
+upgrade_renderer::upgrade_renderer(shader_prog& sp) : shader(sp) {
+    this->iconsTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/upgrade_icons.png");
+
+    this->init_upgrade();
 }
 
 /**
@@ -246,6 +270,10 @@ void shader_prog::attribute3fv(const char* name, GLfloat* vecArray, int numberOf
 
 
 GLuint shader_prog::attributeVectorVec3(const char* name, std::vector<glm::vec3> vectorVec3) {
+    if (vectorVec3.empty()) {
+        return 0;
+    }
+
     GLuint vboHandle;
     glGenBuffers(1, &vboHandle);
     glBindBuffer(GL_ARRAY_BUFFER, vboHandle);
@@ -283,7 +311,44 @@ block_renderer::~block_renderer() {
     glDeleteVertexArrays(1, &this->blockVAO);
 }
 
+upgrade_renderer::~upgrade_renderer() {
+    glDeleteVertexArrays(1, &this->blockVAO);
+}
+
 void block_renderer::init_block() {
+  GLuint blockVBO;
+  GLuint blockEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->blockVAO);
+  glGenBuffers(1, &blockVBO);
+  glGenBuffers(1, &blockEBO);
+
+  glBindVertexArray(this->blockVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, blockVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, blockEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
+void upgrade_renderer::init_upgrade() {
   GLuint blockVBO;
   GLuint blockEBO;
   float vertices[] = {
@@ -335,6 +400,42 @@ void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotati
   const glm::ivec2 tile = block_tile(area);
   this->shader.uniform1i("tileIndexX", tile.x);
   this->shader.uniform1i("tileIndexY", tile.y);
+
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 12);
+  this->shader.uniform1i("tileCountY", 6);
+
+  glBindVertexArray(this->blockVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void upgrade_renderer::draw_upgrade(glm::vec2 position, glm::vec2 size, float rotation, int upgrade_id, float alpha) {
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->iconsTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  const glm::ivec2 tile = upgrade_tile(upgrade_id);
+  this->shader.uniform1i("tileIndexX", tile.x);
+  this->shader.uniform1i("tileIndexY", tile.y);
+
+  this->shader.uniform1f("alpha", alpha);
+
+  this->shader.uniform1i("tileCountX", 3);
+  this->shader.uniform1i("tileCountY", 3);
+
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
@@ -350,9 +451,24 @@ void draw_world(std::vector<double>& world,
                 unsigned int world_height,
                 block_renderer& block,
                 unsigned int block_size,
-                float drawing_threshold) {
-  for (int i{}; i < world_height; ++i) {
-    for (int j{}; j < world_width; ++j) {
+                float drawing_threshold,
+                glm::vec2 camera_position,
+                glm::vec2 viewport_size) {
+
+  // drawonly the blocks that are visible in the viewport                  
+  const int first_column = std::max(
+      0, static_cast<int>(std::floor(camera_position.x / block_size)));
+  const int end_column = std::min(
+      static_cast<int>(world_width),
+      static_cast<int>(std::ceil((camera_position.x + viewport_size.x) / block_size)));
+  const int first_row = std::max(
+      0, static_cast<int>(std::floor(camera_position.y / block_size)));
+  const int end_row = std::min(
+      static_cast<int>(world_height),
+      static_cast<int>(std::ceil((camera_position.y + viewport_size.y) / block_size)));
+
+  for (int i = first_row; i < end_row; ++i) {
+    for (int j = first_column; j < end_column; ++j) {
       if (world[i * world_width + j] > drawing_threshold) {
         glm::vec2 position = glm::vec2(j * block_size, i * block_size);
         glm::vec2 size = glm::vec2(block_size);
@@ -390,3 +506,88 @@ void draw_world(std::vector<double>& world,
 }
 
 // ---------- rendering the world ----------
+
+
+
+// ---------- rendering Dots Network ----------
+
+void draw_dots_network(const std::vector<glm::vec2>& dots,
+                       shader_prog& shader,
+                       float pointSize,
+                       bool roundPoints,
+                       float viewportWidth,
+                       float viewportHeight) {
+
+    // If there are no dots or the viewport dimensions are invalid, return early
+    if (dots.empty() || viewportWidth <= 0.0f || viewportHeight <= 0.0f) {
+        return;
+    }
+
+    // Function to convert dot coordinates to clip space
+    const auto toClipSpace = [viewportWidth, viewportHeight](const glm::vec2& dot) {
+        return glm::vec3(
+            2.0f * dot.x / viewportWidth - 1.0f,
+            1.0f - 2.0f * dot.y / viewportHeight,
+            0.0f
+        );
+    };
+
+    std::vector<glm::vec3> lineVertices;
+    std::vector<glm::vec3> pointVertices;
+    pointVertices.reserve(dots.size());
+
+    for (const auto& dot : dots) {
+        pointVertices.push_back(toClipSpace(dot));
+    }
+
+    // Create lines between close dots
+    for (size_t i = 0; i < dots.size(); ++i) {
+        for (size_t j = i + 1; j < dots.size(); ++j) {
+            float distance = glm::distance(dots[i], dots[j]);
+            if (distance < 125.0f) { // Connect dots that are close enough
+                lineVertices.push_back(toClipSpace(dots[i]));
+                lineVertices.push_back(toClipSpace(dots[j]));
+            }
+        }
+    }
+
+    // Draw lines and points
+    shader.use();
+    if (!lineVertices.empty()) {
+        shader.uniform1i("roundPoints", 0);
+        GLuint lineVbo = shader.attributeVectorVec3("position", lineVertices);
+        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lineVertices.size()));
+        glDeleteBuffers(1, &lineVbo);
+    }
+
+    glEnable(GL_PROGRAM_POINT_SIZE);
+    shader.uniform1f("pointSize", pointSize);
+    shader.uniform1i("roundPoints", roundPoints ? 1 : 0);
+    GLuint pointsVbo = shader.attributeVectorVec3("position", pointVertices);
+    glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(pointVertices.size()));
+    glDeleteBuffers(1, &pointsVbo);
+}
+
+// ---------- rendering Upgrade menu ----------
+
+void draw_upgrade_menu(upgrade_renderer& upgrade_renderer,
+                unsigned int block_size,
+                glm::vec2 viewport_size,
+                const UpgradeMenu& upgradeMenu) {
+
+    int regular_buffer = 100;
+
+    int buffer_x = (viewport_size.x - 3 * block_size - regular_buffer * 2) / 2;
+    int buffer_y = (viewport_size.y - 3 * block_size - regular_buffer * 2) / 2;
+
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            // Adjust the position to account for the buffer
+            glm::vec2 position = glm::vec2(buffer_x + regular_buffer * j + j * block_size, buffer_y + regular_buffer * i + i * block_size);
+            glm::vec2 size = glm::vec2(block_size);
+            int upgrade_id = i * 3 + j;
+            float alpha = upgradeMenu.get_upgrade_statuses()[upgrade_id];
+            upgrade_renderer.draw_upgrade(position, size, 0, upgrade_id, alpha);
+        }
+    }
+}

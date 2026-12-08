@@ -7,8 +7,14 @@ uniform sampler2D blockTexture;
 uniform int tileIndexX;
 uniform int tileIndexY;
 
+uniform float alpha;
+
+uniform int tileCountX;
+uniform int tileCountY;
+
+
 void main() {
-    const vec2 spriteSize = vec2(12.0, 6.0);
-    vec2 uv = (interpolatedUv + vec2(tileIndexX, tileIndexY)) /spriteSize;
-    fragColor = texture(blockTexture, uv);
+    vec2 spriteSize = vec2(tileCountX, tileCountY);
+    vec2 uv = (interpolatedUv + vec2(tileIndexX, tileIndexY)) / spriteSize;
+    fragColor = texture(blockTexture, uv) * vec4(1.0, 1.0, 1.0, alpha);
 }
