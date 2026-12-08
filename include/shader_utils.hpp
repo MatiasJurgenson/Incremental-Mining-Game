@@ -8,6 +8,8 @@
 #include "glm/gtc/matrix_transform.hpp"
 #include <glm/gtc/type_ptr.hpp>
 
+class UpgradeMenu;
+
 // ---------- code taken from labs ----------
 
 /**
@@ -53,11 +55,44 @@ class block_renderer {
 
 // ---------- rendering one block ----------
 
+// ---------- rendering upgrade ----------
+class upgrade_renderer {
+  private:
+    shader_prog& shader;
+    GLuint blockVAO;
+    GLuint iconsTexture;
+    void init_upgrade();
+  public:
+    upgrade_renderer(shader_prog&);
+    ~upgrade_renderer();
+    void draw_upgrade(glm::vec2, glm::vec2, float, int, float);
+};
+
 
 // ---------- rendering the world ----------
 
-void draw_world(std::vector<double>&, unsigned int, unsigned int, block_renderer&, unsigned int, float);
+void draw_world(std::vector<double>&,
+                unsigned int,
+                unsigned int,
+                block_renderer&,
+                unsigned int,
+                float,
+                glm::vec2,
+                glm::vec2);
 
 // ---------- rendering the world ----------
+
+// ---------- rendering Dots Network ----------
+
+void draw_dots_network(const std::vector<glm::vec2>&,
+                       shader_prog&,
+                       float,
+                       bool,
+                       float,
+                       float);
+
+// ---------- rendering Upgrade menu ----------
+
+void draw_upgrade_menu(upgrade_renderer&, unsigned int, glm::vec2, const UpgradeMenu&);
 
 #endif

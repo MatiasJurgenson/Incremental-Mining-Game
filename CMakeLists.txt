@@ -28,6 +28,8 @@ add_executable(game
   src/character.cpp
   src/characterRenderer.cpp
   src/collision.cpp
+  src/dots_network.cpp
+  src/upgrades.cpp
 )
 
 target_compile_definitions(game PRIVATE
