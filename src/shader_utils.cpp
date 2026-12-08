@@ -457,15 +457,15 @@ void draw_world(std::vector<double>& world,
 
   // drawonly the blocks that are visible in the viewport                  
   const int first_column = std::max(
-      0, static_cast<int>(std::floor(camera_position.x / block_size)));
+      0, static_cast<int>(std::floor((camera_position.x - 0.5 * viewport_size.x) / block_size)));
   const int end_column = std::min(
       static_cast<int>(world_width),
-      static_cast<int>(std::ceil((camera_position.x + viewport_size.x) / block_size)));
+      static_cast<int>(std::ceil((camera_position.x + 0.5 * viewport_size.x) / block_size)));
   const int first_row = std::max(
-      0, static_cast<int>(std::floor(camera_position.y / block_size)));
+      0, static_cast<int>(std::floor((camera_position.y - 0.5 * viewport_size.y) / block_size)));
   const int end_row = std::min(
       static_cast<int>(world_height),
-      static_cast<int>(std::ceil((camera_position.y + viewport_size.y) / block_size)));
+      static_cast<int>(std::ceil((camera_position.y + 0.5 * viewport_size.y) / block_size)));
 
   for (int i = first_row; i < end_row; ++i) {
     for (int j = first_column; j < end_column; ++j) {

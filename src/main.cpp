@@ -22,7 +22,7 @@ const float perlin_height = static_cast<float>(world_height) / 5;
 int window_width = 1280;
 int window_height = 960;
 const float BLOCK_SIZE = 100.0f;
-const float SPEED = 300.0f
+const float SPEED = 300.0f;
 
 #define CONCAT_PATHS(A, B) A "/" B
 #define ADD_ROOT(B) CONCAT_PATHS(TASK_ROOT_PATH, B)
@@ -101,7 +101,7 @@ static void input(float delta_time, float speed, Camera* camera, Character& char
 
 }
 
-void cameraUpdate(Camera* main_camera, Character& character) {
+void camera_update(Camera* main_camera, Character& character) {
   main_camera->position = glm::vec3(character.position, 5);
   main_camera->view = glm::lookAt(
     main_camera->position,
@@ -265,8 +265,9 @@ int main(int argc, char* argv[]) {
       shader_block.use();
       shader_block.uniformMatrix4fv(
         "projection",
-        glm::ortho(0.0f, static_cast<float>(window_width),
-                   static_cast<float>(window_height), 0.0f, -10.0f, 10.0f));
+        glm::ortho(0.f, static_cast<float>(window_width),
+               static_cast<float>(window_height), 0.f,
+               -10.f, 10.f));
       shader_block.uniformMatrix4fv("view", glm::mat4(1.0f));
 
       // blending for upgrade menu
@@ -286,8 +287,7 @@ int main(int argc, char* argv[]) {
       glClear(GL_COLOR_BUFFER_BIT);
       
       input(delta_time, 300.0f, main_camera, character);
-
-      update_camera(delta_time, main_camera);
+      camera_update(main_camera, character);
 
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
       shader_block.uniformMatrix4fv("view", main_camera->view);
