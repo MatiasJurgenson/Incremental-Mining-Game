@@ -29,6 +29,7 @@ public:
     // Shorthands for glUniform specification
     void uniform1i(const char* name, int i);
     void uniform1f(const char* name, float f);
+    void uniform2f(const char* name, float x, float y);
     void uniform3f(const char* name, float x, float y, float z);
     void uniformMatrix4fv(const char* name, const float* matrix);
     void uniformMatrix4fv(const char* name, glm::mat4 matrix);
@@ -50,12 +51,12 @@ class block_renderer {
   public:
     block_renderer(shader_prog&);
     ~block_renderer();
-    void draw_block(glm::vec2, glm::vec2, float, int);
+    void draw_block(glm::vec2, glm::vec2, float, int, shader_prog&);
 };
 
-// ---------- rendering one block ----------
 
 // ---------- rendering upgrade ----------
+
 class upgrade_renderer {
   private:
     shader_prog& shader;
@@ -71,16 +72,8 @@ class upgrade_renderer {
 
 // ---------- rendering the world ----------
 
-void draw_world(std::vector<double>&,
-                unsigned int,
-                unsigned int,
-                block_renderer&,
-                unsigned int,
-                float,
-                glm::vec2,
-                glm::vec2);
+void draw_world(std::vector<double>&, unsigned int, unsigned int, block_renderer&, unsigned int, float, glm::vec2, glm::vec2, shader_prog&);
 
-// ---------- rendering the world ----------
 
 // ---------- rendering Dots Network ----------
 

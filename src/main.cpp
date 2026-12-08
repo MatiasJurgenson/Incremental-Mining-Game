@@ -30,6 +30,11 @@ const float SPEED = 300.0f;
 std::vector<double> world(world_width * world_height, 0);
 shader_prog shader_block(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/block.frag.glsl"));
 shader_prog shader_dots(ADD_ROOT("shaders/dots_network.vert.glsl"), ADD_ROOT("shaders/dots_network.frag.glsl"));
+shader_prog lightingShader(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/lighting.frag.glsl"));
+shader_prog jfaShader(ADD_ROOT("shaders/fullscreen.vert.glsl"), ADD_ROOT("shaders/jfa.frag.glsl"));
+shader_prog seedShader(ADD_ROOT("shaders/fullscreen.vert.glsl"), ADD_ROOT("shaders/seed.frag.glsl"));
+shader_prog distanceShader(ADD_ROOT("shaders/fullscreen.vert.glsl"), ADD_ROOT("shaders/distance.frag.glsl"));
+shader_prog raymarchShader(ADD_ROOT("shaders/fullscreen.vert.glsl"), ADD_ROOT("shaders/raymarch.frag.glsl"));
 
 std::string SCREEN = "game";
 
@@ -218,10 +223,25 @@ int main(int argc, char* argv[]) {
   block_renderer block = block_renderer(shader_block);
   upgrade_renderer upgrade = upgrade_renderer(shader_block);
 
+  std::cout << "Compiling lighting Shader..." << std::endl;
+  lightingShader.use();
+  std::cout << "Compiling seed Shader..." << std::endl;
+  seedShader.use();
+  std::cout << "Compiling JFA Shader..." << std::endl;
+  jfaShader.use();
+  std::cout << "Compiling distance Shader..." << std::endl;
+  distanceShader.use();
+  std::cout << "Compiling raymarch Shader..." << std::endl;
+  raymarchShader.use();
+  std::cout << "Compiling block Shader..." << std::endl;
+  shader_block.use();
+
+
   // Character
   Quad charModel = createQuad();
   Character character = Character(glm::vec2(640.0f, 50.0f));
   CharacterRenderer renderChar = CharacterRenderer(shader_block, charModel);
+  CharacterRenderer lightCharRenderer(lightingShader, charModel);
   Collision playerCollision = {
     character.position,
     character.size
@@ -244,9 +264,109 @@ int main(int argc, char* argv[]) {
   // upgrade menu
   ConnectedDotsNetwork dotsNetwork;
   dotsNetwork.generateDots(200, window_width, window_height);
+  //Renderer quad
+  Quad rendererQuad = createQuad();
 
   glClearColor(0.0f, 1.0f, 0.0f, 1.0f); // background color
   double previous_time = glfwGetTime();
+
+  //Lighting
+  GLuint lightingTexture;
+  glGenTextures(1, &lightingTexture);
+  glBindTexture(GL_TEXTURE_2D, lightingTexture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, window_width, window_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+  //Lighting Framebuffer
+  GLuint lightingFrameBuffer;
+  glGenFramebuffers(1, &lightingFrameBuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, lightingFrameBuffer);
+
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,lightingTexture,0);
+
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      std::cerr << "Lighting framebuffer is incomplete!" << std::endl;
+  }
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+  //JFA Ping Pong textures: A
+  GLuint jfaTextureA;
+  glGenTextures(1, &jfaTextureA);
+  glBindTexture(GL_TEXTURE_2D, jfaTextureA);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, window_width, window_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+  //Framebuffer
+  GLuint jfaFrameBufferA;
+  glGenFramebuffers(1, &jfaFrameBufferA);
+  glBindFramebuffer(GL_FRAMEBUFFER, jfaFrameBufferA);
+
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,jfaTextureA,0);
+
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      std::cerr << "Framebuffer A is incomplete!" << std::endl;
+  }
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+  //JFA Ping Pong textures: B
+  GLuint jfaTextureB;
+  glGenTextures(1, &jfaTextureB);
+  glBindTexture(GL_TEXTURE_2D, jfaTextureB);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, window_width, window_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+  GLuint jfaFrameBufferB;
+  glGenFramebuffers(1, &jfaFrameBufferB);
+  glBindFramebuffer(GL_FRAMEBUFFER, jfaFrameBufferB);
+
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,jfaTextureB,0);
+
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      std::cerr << "Framebuffer B is incomplete!" << std::endl;
+  }
+
+  //Distance texture
+  GLuint distanceTexture;
+  glGenTextures(1, &distanceTexture);
+  glBindTexture(GL_TEXTURE_2D, distanceTexture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, window_width, window_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+  GLuint distanceFrameBuffer;
+  glGenFramebuffers(1, &distanceFrameBuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, distanceFrameBuffer);
+
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,distanceTexture,0);
+
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      std::cerr << "Distance Framebuffer is incomplete!" << std::endl;
+  }
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  GLuint jfaTextures[2] = {jfaTextureA, jfaTextureB};
+  GLuint jfaFrameBuffers[2] = {jfaFrameBufferA, jfaFrameBufferB};
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+
   // main game loop
   while (!glfwWindowShouldClose(win)) {
     double current_time = glfwGetTime();
@@ -308,8 +428,99 @@ int main(int argc, char* argv[]) {
       character.onGround = false;
       resolveCollision(character, playerCollision, world, BLOCK_SIZE, world_width, world_height, Axis::Y);
 
-      renderChar.draw(character);
+      // Render lighting
+      glBindFramebuffer(GL_FRAMEBUFFER, lightingFrameBuffer);
+      glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+      glClear(GL_COLOR_BUFFER_BIT);
 
+      glUseProgram(static_cast<GLuint>(lightingShader));
+
+      lightingShader.uniformMatrix4fv("projection", main_camera->projection);
+      lightingShader.uniformMatrix4fv("view", main_camera->view);
+
+      //blocks dont emit light
+      lightingShader.uniform3f("emission", 0.0f, 0.0f, 0.0f);
+      draw_world(world, world_width, world_height, block, 20.f, .5f, lightingShader);
+
+      //character emits light
+      lightingShader.uniform3f("emission", 0.7f, 0.5f, 0.1f);
+      lightCharRenderer.draw(character);
+
+      if (delta_time > 0.033) {
+        std::cout << "Slow frame: " << delta_time << "s\n";
+      }
+
+      //Seed shader
+      glBindFramebuffer(GL_FRAMEBUFFER, jfaFrameBufferA);
+      glUseProgram(static_cast<GLuint>(seedShader));
+
+      glActiveTexture(GL_TEXTURE1);
+      glBindTexture(GL_TEXTURE_2D, lightingTexture);
+
+      seedShader.uniform2f("resolution", float(window_width), float(window_height));
+      seedShader.uniform1i("sceneTexture", 1);
+
+      glBindVertexArray(rendererQuad.VAO);
+      glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, 0);
+    
+      //JFA
+      int passes = ceil(log2(fmax(window_width, window_height)));
+      int readIndex = 0;
+      int writeIndex = 1;
+
+      glUseProgram(static_cast<GLuint>(jfaShader));
+
+      for (int i = 0; i < passes; i++) {
+        int offset = 1 << (passes - i - 1);
+
+        jfaShader.uniform1f("offset", offset);
+        jfaShader.uniform1i("inputTexture", 0);
+        jfaShader.uniform2f("resolution", float(window_width), float (window_height));
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, jfaTextures[readIndex]);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, jfaFrameBuffers[writeIndex]);
+
+        glBindVertexArray(rendererQuad.VAO);
+        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, 0);
+
+        std::swap(readIndex, writeIndex);
+      }
+
+      //Write distances based on JFA
+      glBindFramebuffer(GL_FRAMEBUFFER, distanceFrameBuffer);
+
+      glUseProgram(static_cast<GLuint>(distanceShader));
+
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, jfaTextures[readIndex]);
+
+      distanceShader.uniform1i("jfaTexture", 0);
+      distanceShader.uniform2f("resolution", float(window_width), float(window_height));
+    
+      //draw distance
+      glBindVertexArray(rendererQuad.VAO);
+      glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, 0);
+
+      //Use raymarch shader
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+      glUseProgram(static_cast<GLuint>(raymarchShader));
+
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, distanceTexture);
+
+      raymarchShader.uniform1i("distanceTexture", 0);
+      raymarchShader.uniform1i("sceneTexture", 1);
+      raymarchShader.uniform2f("resolution", float(window_width), float(window_height));
+
+      glBindVertexArray(rendererQuad.VAO);
+      glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, 0);
+
+      // Render normal game
+
+      renderChar.draw(character);
     }
 
     glfwSwapBuffers(win);

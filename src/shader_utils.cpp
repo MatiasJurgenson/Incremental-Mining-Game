@@ -223,13 +223,18 @@ shader_prog::operator GLuint() {
 
 void shader_prog::uniform1i(const char* name, int i) {
     GLint loc = glGetUniformLocation(prog, name);
-    if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
+    //if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
     glUniform1i(loc, i);
 }
 void shader_prog::uniform1f(const char* name, float f) {
     GLint loc = glGetUniformLocation(prog, name);
     if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
     glUniform1f(loc, f);
+}
+void shader_prog::uniform2f(const char* name, float x, float y) {
+    GLint loc = glGetUniformLocation(prog, name);
+    if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
+    glUniform2f(loc, x, y);
 }
 void shader_prog::uniform3f(const char* name, float x, float y, float z) {
     GLint loc = glGetUniformLocation(prog, name);
@@ -381,7 +386,7 @@ void upgrade_renderer::init_upgrade() {
   glBindVertexArray(0);
 }
 
-void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotation, int area) {
+void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotation, int area, shader_prog& shader) {
   glm::mat4 model = glm::mat4(1.0f);
   model = glm::translate(model, glm::vec3(position, 0.0f));
 
@@ -391,12 +396,14 @@ void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotati
 
   model = glm::scale(model, glm::vec3(size, 1.0f));
 
-  this->shader.uniformMatrix4fv("model", model);
+  shader.uniformMatrix4fv("model", model);
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->rocksTexture);
-  this->shader.uniform1i("blockTexture", 0);
+  shader.uniform1i("blockTexture", 0);
+  shader.uniform1i("tileIndexX", tile.x);
+  shader.uniform1i("tileIndexY", tile.y);
   const glm::ivec2 tile = block_tile(area);
   this->shader.uniform1i("tileIndexX", tile.x);
   this->shader.uniform1i("tileIndexY", tile.y);
@@ -453,7 +460,8 @@ void draw_world(std::vector<double>& world,
                 unsigned int block_size,
                 float drawing_threshold,
                 glm::vec2 camera_position,
-                glm::vec2 viewport_size) {
+                glm::vec2 viewport_size,
+                shader_prog& shader) {
 
   // drawonly the blocks that are visible in the viewport                  
   const int first_column = std::max(
@@ -499,7 +507,7 @@ void draw_world(std::vector<double>& world,
             }
         }
 
-        block.draw_block(position, size, 0, areaMask);
+        block.draw_block(position, size, 0, areaMask, shader);
       }
     }
   }
