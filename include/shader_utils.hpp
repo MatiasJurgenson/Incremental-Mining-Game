@@ -8,6 +8,8 @@
 #include "glm/gtc/matrix_transform.hpp"
 #include <glm/gtc/type_ptr.hpp>
 
+#include "block.hpp"
+
 class UpgradeMenu;
 
 // ---------- code taken from labs ----------
@@ -29,6 +31,7 @@ public:
     // Shorthands for glUniform specification
     void uniform1i(const char* name, int i);
     void uniform1f(const char* name, float f);
+    void uniform2f(const char* name, float x, float y);
     void uniform3f(const char* name, float x, float y, float z);
     void uniformMatrix4fv(const char* name, const float* matrix);
     void uniformMatrix4fv(const char* name, glm::mat4 matrix);
@@ -68,13 +71,28 @@ class upgrade_renderer {
     void draw_upgrade(glm::vec2, glm::vec2, float, int, float);
 };
 
+// ---------- rendering damage ----------
+
+class damage_renderer {
+  private:
+    shader_prog& shader;
+    GLuint blockVAO;
+    GLuint damageTexture;
+    void init_damage();
+  public:
+    damage_renderer(shader_prog&);
+    ~damage_renderer();
+    void draw_damage(glm::vec2, glm::vec2, float, int);
+};
 
 // ---------- rendering the world ----------
 
 void draw_world(std::vector<double>&,
+                std::vector<Block>& world_blocks_states,
                 unsigned int,
                 unsigned int,
                 block_renderer&,
+                damage_renderer&,
                 unsigned int,
                 float,
                 glm::vec2,
@@ -94,5 +112,7 @@ void draw_dots_network(const std::vector<glm::vec2>&,
 // ---------- rendering Upgrade menu ----------
 
 void draw_upgrade_menu(upgrade_renderer&, unsigned int, glm::vec2, const UpgradeMenu&);
+
+// ---------- rendering Text ----------
 
 #endif

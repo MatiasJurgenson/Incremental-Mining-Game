@@ -30,6 +30,10 @@ add_executable(game
   src/collision.cpp
   src/dots_network.cpp
   src/upgrades.cpp
+  src/inventory.cpp
+  src/block.cpp
+  include/block.hpp
+  include/inventory.hpp
 )
 
 target_compile_definitions(game PRIVATE

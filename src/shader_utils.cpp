@@ -12,6 +12,7 @@
 
 #include "texture_util.h"
 #include "upgrades.hpp"
+#include "block.hpp"
 using std::strcpy;
 
 namespace {
@@ -95,6 +96,9 @@ namespace {
         if (areaMask == 190) return {10, 4}; // void tile top right
         if (areaMask == 250) return {9, 5}; // void tile down left
         if (areaMask == 442) return {10, 5}; // void tile down right
+
+        // 
+        if (!bottom && !top && !left && !right) return {4, 2}; // solid tile edge case
         
         return {3, 2}; // missing tile
     }
@@ -139,6 +143,12 @@ upgrade_renderer::upgrade_renderer(shader_prog& sp) : shader(sp) {
     this->iconsTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/upgrade_icons.png");
 
     this->init_upgrade();
+}
+
+damage_renderer::damage_renderer(shader_prog& sp) : shader(sp) {
+    this->damageTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/break_ani.png");
+
+    this->init_damage();
 }
 
 /**
@@ -231,6 +241,11 @@ void shader_prog::uniform1f(const char* name, float f) {
     if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
     glUniform1f(loc, f);
 }
+void shader_prog::uniform2f(const char* name, float x, float y) {
+    GLint loc = glGetUniformLocation(prog, name);
+    if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
+    glUniform2f(loc, x, y);
+}
 void shader_prog::uniform3f(const char* name, float x, float y, float z) {
     GLint loc = glGetUniformLocation(prog, name);
     if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
@@ -315,6 +330,10 @@ upgrade_renderer::~upgrade_renderer() {
     glDeleteVertexArrays(1, &this->blockVAO);
 }
 
+damage_renderer::~damage_renderer() {
+    glDeleteVertexArrays(1, &this->blockVAO);
+}
+
 void block_renderer::init_block() {
   GLuint blockVBO;
   GLuint blockEBO;
@@ -381,6 +400,39 @@ void upgrade_renderer::init_upgrade() {
   glBindVertexArray(0);
 }
 
+void damage_renderer::init_damage() {
+  GLuint blockVBO;
+  GLuint blockEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->blockVAO);
+  glGenBuffers(1, &blockVBO);
+  glGenBuffers(1, &blockEBO);
+
+  glBindVertexArray(this->blockVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, blockVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, blockEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
 void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotation, int area) {
   glm::mat4 model = glm::mat4(1.0f);
   model = glm::translate(model, glm::vec3(position, 0.0f));
@@ -400,6 +452,7 @@ void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotati
   const glm::ivec2 tile = block_tile(area);
   this->shader.uniform1i("tileIndexX", tile.x);
   this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("textureSize", 384.0f, 192.0f);
 
   this->shader.uniform1f("alpha", 1.0f);
 
@@ -430,11 +483,41 @@ void upgrade_renderer::draw_upgrade(glm::vec2 position, glm::vec2 size, float ro
   const glm::ivec2 tile = upgrade_tile(upgrade_id);
   this->shader.uniform1i("tileIndexX", tile.x);
   this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("textureSize", 96.0f, 96.0f);
 
   this->shader.uniform1f("alpha", alpha);
 
   this->shader.uniform1i("tileCountX", 3);
   this->shader.uniform1i("tileCountY", 3);
+
+  glBindVertexArray(this->blockVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void damage_renderer::draw_damage(glm::vec2 position, glm::vec2 size, float rotation, int damage_id) {
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->damageTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileIndexX", damage_id);
+  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform2f("textureSize", 160.0f, 32.0f);
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 5);
+  this->shader.uniform1i("tileCountY", 1);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -447,9 +530,11 @@ void upgrade_renderer::draw_upgrade(glm::vec2 position, glm::vec2 size, float ro
 // ---------- rendering the world ----------
 
 void draw_world(std::vector<double>& world,
+                std::vector<Block>& world_blocks_states,
                 unsigned int world_width,
                 unsigned int world_height,
                 block_renderer& block,
+                damage_renderer& block_damage,
                 unsigned int block_size,
                 float drawing_threshold,
                 glm::vec2 camera_position,
@@ -499,7 +584,12 @@ void draw_world(std::vector<double>& world,
             }
         }
 
-        block.draw_block(position, size, 0, areaMask);
+        int damage_id = world_blocks_states[i * world_width + j].get_damage_level();
+
+        if (damage_id <= 5) {
+            block.draw_block(position, size, 0, areaMask);
+            block_damage.draw_damage(position, size, 0, damage_id);
+        }
       }
     }
   }
