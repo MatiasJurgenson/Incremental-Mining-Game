@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <map>
+#include <cmath>
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -14,6 +15,8 @@
 #include "collision.hpp"
 #include "dots_network.hpp"
 #include "upgrades.hpp"
+#include "inventory.hpp"
+#include "block.hpp"
 
 const int world_width = 64;
 const int world_height = 256;
@@ -24,13 +27,20 @@ int window_height = 960;
 const float BLOCK_SIZE = 100.0f;
 const float SPEED = 300.0f;
 
+// base stats for upgrades
+int sixth_sense_lvl = 0;
+int mining_speed = 1;
+int stamina = 100;
+int damage = 20;
+
+Inventory inventory;
+
 #define CONCAT_PATHS(A, B) A "/" B
 #define ADD_ROOT(B) CONCAT_PATHS(TASK_ROOT_PATH, B)
 
 std::vector<double> world(world_width * world_height, 0);
 shader_prog shader_block(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/block.frag.glsl"));
 shader_prog shader_dots(ADD_ROOT("shaders/dots_network.vert.glsl"), ADD_ROOT("shaders/dots_network.frag.glsl"));
-
 std::string SCREEN = "game";
 
 // ---------- camera movement ----------
@@ -117,8 +127,7 @@ static void mouse_callback(GLFWwindow*, double xpos, double ypos) {
 }
 
 static void mouse_button_callback(GLFWwindow*, int button, int action, int) {
-  if (SCREEN == "upgrade" &&
-      button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+  if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
     left_mouse_clicked = true;
   }
 }
@@ -162,10 +171,48 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
   }
 }
 
-// base stats for upgrades
-int sixth_sense_lvl = 0;
-int mining_speed = 1;
-int stamina = 100;
+// block update logic
+void update_blocks(std::vector<Block>& blocks,
+                   glm::vec2 camera_position,
+                   glm::vec2 screen_size,
+                   glm::vec2 world_view_size,
+                   unsigned int block_size) {
+
+  if (!left_mouse_clicked) return;
+  left_mouse_clicked = false;
+  
+  // Convert mouse position to world coordinates
+  const glm::vec2 mouse_world(
+    camera_position.x - world_view_size.x * 0.5f + static_cast<float>(mouse_x) * world_view_size.x / screen_size.x,
+    camera_position.y - world_view_size.y * 0.5f + static_cast<float>(mouse_y) * world_view_size.y / screen_size.y
+  );
+
+  // Determine which block the mouse is over
+  const int column =
+    static_cast<int>(std::floor(mouse_world.x / static_cast<float>(block_size)));
+  const int row =
+    static_cast<int>(std::floor(mouse_world.y / static_cast<float>(block_size)));
+
+  // Check if the block is within the world bounds
+  if (column >= 0 && column < world_width && row >= 0 && row < world_height) {
+    Block& block = blocks[row * world_width + column];
+    block.take_damage(damage);
+
+    if (block.get_health() <= 0) {
+      inventory.update(block.get_type(), 1);
+      block.update_type(0); // Change to air
+      world[row * world_width + column] = 0.0; // Update world
+
+      std::cout << "Removed block (" << column << ", " << row << ")\n";
+      std::cout << "Inventory: ";
+      for (int i = 0; i < inventory.get_ore_counts().size(); ++i) {
+        std::cout << "Ore type " << i << ": " << inventory.get_ore_counts()[i] << " ";
+      }
+      std::cout << std::endl;
+    }
+    
+  }
+}
 
 void update_upgrade_stats(const UpgradeMenu& upgrade_menu) {
   sixth_sense_lvl = upgrade_menu.get_sixth_sense_lvl();
@@ -215,8 +262,21 @@ int main(int argc, char* argv[]) {
   glfwSetMouseButtonCallback(win, mouse_button_callback);
 
   generate_world(world, world_width, world_height, perlin_width, perlin_height);
+
+  // Create world blocks based on the generated world data
+  // TODO: add ore types
+  std::vector<Block> world_blocks_states;
+  for (int i = 0; i < world.size(); ++i) {
+    if (world[i] > 0.5) { 
+      world_blocks_states.emplace_back(1, 100); // Type 1 (stone) block with 100 health
+    } else {
+      world_blocks_states.emplace_back(0, 0); // Type 0 (air) block with 0 health
+    }
+  }
+
   block_renderer block = block_renderer(shader_block);
   upgrade_renderer upgrade = upgrade_renderer(shader_block);
+  damage_renderer damage = damage_renderer(shader_block);
 
   // Character
   Quad charModel = createQuad();
@@ -281,7 +341,6 @@ int main(int argc, char* argv[]) {
 
     // Render game
     } else if (SCREEN == "game") {
-
       shader_block.use();
       glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
@@ -289,12 +348,23 @@ int main(int argc, char* argv[]) {
       input(delta_time, 300.0f, main_camera, character);
       camera_update(main_camera, character);
 
+      update_blocks(
+        world_blocks_states,
+        glm::vec2(main_camera->position.x, main_camera->position.y),
+        glm::vec2(window_width, window_height),
+        glm::vec2(viewWidth, viewHeight),
+        static_cast<unsigned int>(BLOCK_SIZE)
+      );
+
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
       shader_block.uniformMatrix4fv("view", main_camera->view);
 
-      draw_world(world, world_width, world_height, block, BLOCK_SIZE, .5f,
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      draw_world(world, world_blocks_states, world_width, world_height, block, damage, BLOCK_SIZE, .5f,
                  glm::vec2(main_camera->position.x, main_camera->position.y),
                  glm::vec2(window_width, window_height));
+      glDisable(GL_BLEND);
 
       // Character
       character.update(delta_time);
