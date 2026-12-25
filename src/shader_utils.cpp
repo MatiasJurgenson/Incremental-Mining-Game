@@ -13,6 +13,8 @@
 #include "texture_util.h"
 #include "upgrades.hpp"
 #include "block.hpp"
+#include <ft2build.h>
+#include FT_FREETYPE_H
 using std::strcpy;
 
 namespace {
@@ -151,6 +153,18 @@ damage_renderer::damage_renderer(shader_prog& sp) : shader(sp) {
     this->init_damage();
 }
 
+upgrade_info_renderer::upgrade_info_renderer(shader_prog& sp) : shader(sp) {
+    this->hoverTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/hover_background.png");
+
+    this->init_upgrade_info();
+}
+
+ore_icon_renderer::ore_icon_renderer(shader_prog& sp) : shader(sp) {
+    this->oreIconsTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/ore_icons.png");
+
+    this->init_ore_icons();
+}
+
 /**
  * Allocates and compiles given shader in OpenGL
  */
@@ -211,12 +225,14 @@ shader_prog::shader_prog(const char* vertex_shader_filename, const char* fragmen
 }
 
 void shader_prog::use() {
-    vertex_shader = compile(GL_VERTEX_SHADER, v_source);
-    fragment_shader = compile(GL_FRAGMENT_SHADER, f_source);
-    prog = glCreateProgram();
-    glAttachShader(prog, vertex_shader);
-    glAttachShader(prog, fragment_shader);
-    glLinkProgram(prog);
+    if (prog == 0) {
+        vertex_shader = compile(GL_VERTEX_SHADER, v_source);
+        fragment_shader = compile(GL_FRAGMENT_SHADER, f_source);
+        prog = glCreateProgram();
+        glAttachShader(prog, vertex_shader);
+        glAttachShader(prog, fragment_shader);
+        glLinkProgram(prog);
+    }
     glUseProgram(prog);
 }
 
@@ -224,6 +240,9 @@ void shader_prog::free() {
     glDeleteProgram(prog);
     glDeleteShader(vertex_shader);
     glDeleteShader(fragment_shader);
+    prog = 0;
+    vertex_shader = 0;
+    fragment_shader = 0;
     glUseProgram(0);
 }
 
@@ -334,6 +353,14 @@ damage_renderer::~damage_renderer() {
     glDeleteVertexArrays(1, &this->blockVAO);
 }
 
+upgrade_info_renderer::~upgrade_info_renderer() {
+    glDeleteVertexArrays(1, &this->upgrade_infoVAO);
+}
+
+ore_icon_renderer::~ore_icon_renderer() {
+    glDeleteVertexArrays(1, &this->blockVAO);
+}
+
 void block_renderer::init_block() {
   GLuint blockVBO;
   GLuint blockEBO;
@@ -433,6 +460,192 @@ void damage_renderer::init_damage() {
   glBindVertexArray(0);
 }
 
+void upgrade_info_renderer::init_upgrade_info() {
+  GLuint upgrade_infoVBO;
+  GLuint upgrade_infoEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->upgrade_infoVAO);
+  glGenBuffers(1, &upgrade_infoVBO);
+  glGenBuffers(1, &upgrade_infoEBO);
+
+  glBindVertexArray(this->upgrade_infoVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, upgrade_infoVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, upgrade_infoEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
+void ore_icon_renderer::init_ore_icons() {
+  GLuint blockVBO;
+  GLuint blockEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->blockVAO);
+  glGenBuffers(1, &blockVBO);
+  glGenBuffers(1, &blockEBO);
+
+  glBindVertexArray(this->blockVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, blockVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, blockEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
+// ---------- rendering text ----------
+text_renderer::text_renderer(shader_prog& sp, const char* fontPath, unsigned int fontSize)
+    : shader(sp), textVAO(0), textVBO(0), fontSize(fontSize) {
+  this->init_text(fontPath);
+}
+
+text_renderer::~text_renderer() {
+  for (const auto& entry : this->characters) {
+    glDeleteTextures(1, &entry.second.textureID);
+  }
+  glDeleteBuffers(1, &this->textVBO);
+  glDeleteVertexArrays(1, &this->textVAO);
+}
+
+void text_renderer::init_text(const char* fontPath) {
+  FT_Library library = nullptr;
+  FT_Face face = nullptr;
+
+  if (FT_Init_FreeType(&library) != 0) {
+    throw std::runtime_error("Could not initialize FreeType");
+  }
+  if (FT_New_Face(library, fontPath, 0, &face) != 0) {
+    FT_Done_FreeType(library);
+    throw std::runtime_error(std::string("Could not load font: ") + fontPath);
+  }
+
+  FT_Set_Pixel_Sizes(face, 0, this->fontSize);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+  glGenVertexArrays(1, &this->textVAO);
+  glGenBuffers(1, &this->textVBO);
+  glBindVertexArray(this->textVAO);
+  glBindBuffer(GL_ARRAY_BUFFER, this->textVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 6 * 4, nullptr, GL_DYNAMIC_DRAW);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+
+  for (unsigned char character = 0; character < 128; ++character) {
+    if (FT_Load_Char(face, character, FT_LOAD_RENDER) != 0) {
+      continue;
+    }
+
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(
+      GL_TEXTURE_2D, 0, GL_RED,
+      face->glyph->bitmap.width, face->glyph->bitmap.rows,
+      0, GL_RED, GL_UNSIGNED_BYTE, face->glyph->bitmap.buffer
+    );
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    this->characters[character] = text_glyph{
+      texture,
+      glm::ivec2(face->glyph->bitmap.width, face->glyph->bitmap.rows),
+      glm::ivec2(face->glyph->bitmap_left, face->glyph->bitmap_top),
+      static_cast<unsigned int>(face->glyph->advance.x)
+    };
+  }
+
+  glBindTexture(GL_TEXTURE_2D, 0);
+  FT_Done_Face(face);
+  FT_Done_FreeType(library);
+}
+
+void text_renderer::draw_text(const std::string& text, float x, float y, float scale,
+                              glm::vec3 color, int viewportWidth, int viewportHeight) {
+  this->shader.use();
+  this->shader.uniformMatrix4fv(
+    "projection",
+    glm::ortho(0.0f, static_cast<float>(viewportWidth),
+               static_cast<float>(viewportHeight), 0.0f)
+  );
+  this->shader.uniform3f("textColor", color.x, color.y, color.z);
+  this->shader.uniform1i("text", 0);
+
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glActiveTexture(GL_TEXTURE0);
+  glBindVertexArray(this->textVAO);
+
+  for (unsigned char character : text) {
+    const auto glyphIt = this->characters.find(character);
+    if (glyphIt == this->characters.end()) {
+      continue;
+    }
+
+    const text_glyph& glyph = glyphIt->second;
+    const float xpos = x + glyph.bearing.x * scale;
+    const float ypos = y - glyph.bearing.y * scale;
+    const float width = glyph.size.x * scale;
+    const float height = glyph.size.y * scale;
+
+    const float vertices[6][4] = {
+      { xpos,         ypos + height, 0.0f, 1.0f },
+      { xpos,         ypos,          0.0f, 0.0f },
+      { xpos + width, ypos,          1.0f, 0.0f },
+      { xpos,         ypos + height, 0.0f, 1.0f },
+      { xpos + width, ypos,          1.0f, 0.0f },
+      { xpos + width, ypos + height, 1.0f, 1.0f }
+    };
+
+    glBindTexture(GL_TEXTURE_2D, glyph.textureID);
+    glBindBuffer(GL_ARRAY_BUFFER, this->textVBO);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    x += (glyph.advance >> 6) * scale;
+  }
+
+  glBindVertexArray(0);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glDisable(GL_BLEND);
+}
+
 void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotation, int area) {
   glm::mat4 model = glm::mat4(1.0f);
   model = glm::translate(model, glm::vec3(position, 0.0f));
@@ -520,6 +733,70 @@ void damage_renderer::draw_damage(glm::vec2 position, glm::vec2 size, float rota
   this->shader.uniform1i("tileCountY", 1);
 
   glBindVertexArray(this->blockVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void ore_icon_renderer::draw_ore_icon(glm::vec2 position, glm::vec2 size, float rotation, int ore_id) {
+  this->shader.use();
+
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->oreIconsTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileIndexX", ore_id);
+  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform2f("textureSize", 160.0f, 32.0f);
+
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 5);
+  this->shader.uniform1i("tileCountY", 1);
+
+  glBindVertexArray(this->blockVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void upgrade_info_renderer::draw_upgrade_info(glm::vec2 position, glm::vec2 size, float rotation) {
+  this->shader.use();
+
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->hoverTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileIndexX", 0);
+  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform2f("textureSize", 94.0f, 64.0f);
+
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 1);
+  this->shader.uniform1i("tileCountY", 1);
+
+  glBindVertexArray(this->upgrade_infoVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
@@ -681,3 +958,222 @@ void draw_upgrade_menu(upgrade_renderer& upgrade_renderer,
         }
     }
 }
+
+// 
+
+//---------- rendering item stats ----------
+
+void draw_ore_icons(ore_icon_renderer& ore_icon_renderer, unsigned int block_size, glm::vec2 offset, int ore_id) {
+    int icon_size = block_size / 2; // Size of each ore icon
+    glm::vec2 size = glm::vec2(icon_size);
+    ore_icon_renderer.draw_ore_icon(offset, size, 0, ore_id);
+
+}
+
+//---------- rendering upgrade hover info ----------
+
+void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
+                                ore_icon_renderer& ore_icon_renderer,
+                                int mouse_x,
+                                int mouse_y,
+                                text_renderer& text_renderer, 
+                                glm::vec2 viewport_size, 
+                                unsigned int block_size, 
+                                glm::vec2 offset, 
+                                const UpgradeMenu& upgradeMenu,
+                                Inventory& inventory) {
+    // same logic as upgrading
+    // get mouse movement all the time
+    // if mouse is over an icon
+    // draw text
+    // show how many ores are needed for the next upgrade
+    std::vector<std::string> oreNames = {"Iron", "Gold", "diamond"};
+
+    const std::vector<float> upgradeStatuses = upgradeMenu.get_upgrade_statuses();
+    std::vector<glm::vec2> upgradeRequirements = upgradeMenu.get_upgrade_requirements();
+    const std::vector<int>& oreAmounts = inventory.get_ore_counts();
+    
+    int regular_buffer = 100;
+
+    int buffer_x = (viewport_size.x - 3 * block_size - regular_buffer * 2) / 2;
+    int buffer_y = (viewport_size.y - 3 * block_size - regular_buffer * 2) / 2;
+
+    glm::vec2 positions[3][3];
+
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            // Adjust the position to account for the buffer
+            positions[i][j] = glm::vec2(buffer_x + regular_buffer * j + j * block_size, buffer_y + regular_buffer * i + i * block_size);    
+        }
+    }
+
+    // mining speed upgrades are in the first row (indices 0, 1, 2)
+    if (upgradeStatuses[0] == 0.5f || upgradeStatuses[1] == 0.5f || upgradeStatuses[2] == 0.5f) {
+        int locked_id = -1;
+        for (int i = 0; i < 3; ++i) {
+            if (upgradeStatuses[i] == 0.5f) {
+                locked_id = i;
+                break;
+            }
+        }
+        // Check if the mouse is over the mining speed upgrade
+        if (mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
+            mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) {
+
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Mining Speed Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Increases mining speed";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "by 2x";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 150, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                
+                // Draw the required ore icon and amount
+                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
+                text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+
+        int unlocked_id = -1;
+        for (int i = 0; i < 3; ++i) {
+            if (upgradeStatuses[i] == 1.0f) {
+                unlocked_id = i;
+                break;
+            }
+        }
+
+        if (mouse_x >= positions[0][unlocked_id].x && mouse_x <= positions[0][unlocked_id].x + block_size &&
+            mouse_y >= positions[0][unlocked_id].y && mouse_y <= positions[0][unlocked_id].y + block_size) {
+            
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Mining Speed Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Increases mining speed";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "by 2x";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 150, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+    }
+
+    // stamina upgrades are in the second row (indices 3, 4, 5)
+    if (upgradeStatuses[3] == 0.5f || upgradeStatuses[4] == 0.5f || upgradeStatuses[5] == 0.5f) {
+        int locked_id = -1;
+        for (int i = 3; i < 6; ++i) {
+            if (upgradeStatuses[i] == 0.5f) {
+                locked_id = i;
+                break;
+            }
+        }
+        // Check if the mouse is over the stamina upgrade
+        if (mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
+            mouse_y >= positions[1][locked_id - 3].y && mouse_y <= positions[1][locked_id - 3].y + block_size) {
+            
+            
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Stamina Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Increases stamina by 2x";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                
+                // Draw the required ore icon and amount
+                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
+                text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+
+        int unlocked_id = -1;
+        for (int i = 3; i < 6; ++i) {
+            if (upgradeStatuses[i] == 1.0f) {
+                unlocked_id = i;
+                break;
+            }
+        }
+
+        if (mouse_x >= positions[1][unlocked_id - 3].x && mouse_x <= positions[1][unlocked_id - 3].x + block_size &&
+            mouse_y >= positions[1][unlocked_id - 3].y && mouse_y <= positions[1][unlocked_id - 3].y + block_size) {
+            
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Stamina Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Increases stamina by 2x";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+    } 
+
+    // sixth sense upgrades are in the last row (indices 6, 7, 8)
+    if (upgradeStatuses[6] == 0.5f || upgradeStatuses[7] == 0.5f || upgradeStatuses[8] == 0.5f || upgradeStatuses[6] == 1.0f || upgradeStatuses[7] == 1.0f || upgradeStatuses[8] == 1.0f) {
+        int locked_id = -1;
+        for (int i = 6; i < 9; ++i) {
+            if (upgradeStatuses[i] == 0.5f) {
+                locked_id = i;
+                break;
+            }
+        }
+
+        // Check if the mouse is over the sixth sense upgrade
+        if (mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
+            mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) {
+            
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Sixth Sense Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Reveals " + oreNames[upgradeRequirements[locked_id].x] + " ores";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                
+                // Draw the required ore icon and amount
+                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
+                text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+
+        int unlocked_id = -1;
+        for (int i = 6; i < 9; ++i) {
+            if (upgradeStatuses[i] == 1.0f) {
+                unlocked_id = i;
+                break;
+            }
+        }
+
+        // Check if the mouse is over the sixth sense upgrade
+        if (mouse_x >= positions[2][unlocked_id - 6].x && mouse_x <= positions[2][unlocked_id - 6].x + block_size &&
+            mouse_y >= positions[2][unlocked_id - 6].y && mouse_y <= positions[2][unlocked_id - 6].y + block_size) {
+            
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Sixth Sense Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Reveals " + oreNames[upgradeRequirements[unlocked_id].x] + " ores";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+            
+        }
+    } 
+
+}
+
+void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_renderer, glm::vec2 viewport_size, unsigned int block_size, glm::vec2 offset, Inventory& inventory) {
+    const std::vector<bool>& oreUnlocked = inventory.get_unlocked();
+    const std::vector<int>& oreAmounts = inventory.get_ore_counts();
+
+    for (int i = 0; i < oreUnlocked.size(); ++i) {
+        if (oreUnlocked[i]) {
+
+            glm::vec2 iconPosition = offset + glm::vec2(i * (block_size / 2 + 10), 0);
+            
+            ore_icon_renderer.draw_ore_icon(iconPosition, glm::vec2(block_size / 2), 0, i);
+            std::string oreAmountText = std::to_string(oreAmounts[i]);
+            glm::vec2 textPosition = iconPosition + glm::vec2(block_size / 2 + 5, block_size / 2 - 5);
+            text_renderer.draw_text(oreAmountText, textPosition.x, textPosition.y, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+        }
+    }
+}
+    

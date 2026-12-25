@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include <map>
 #include <GL/glew.h>
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
@@ -11,6 +12,7 @@
 #include "block.hpp"
 
 class UpgradeMenu;
+class Inventory;
 
 // ---------- code taken from labs ----------
 
@@ -20,7 +22,7 @@ class UpgradeMenu;
  */
 class shader_prog {
 private:
-    GLuint vertex_shader, fragment_shader, prog;
+    GLuint vertex_shader = 0, fragment_shader = 0, prog = 0;
     std::string v_source, f_source;
 public:
     shader_prog(const char* vertex_shader_filename, const char* fragment_shader_filename);
@@ -85,6 +87,57 @@ class damage_renderer {
     void draw_damage(glm::vec2, glm::vec2, float, int);
 };
 
+// ---------- rendering upgrade hover info ----------
+class upgrade_info_renderer {
+  private:
+    shader_prog& shader;
+    GLuint upgrade_infoVAO;
+    GLuint hoverTexture;
+    void init_upgrade_info();
+  public:
+    upgrade_info_renderer(shader_prog&);
+    ~upgrade_info_renderer();
+    void draw_upgrade_hover_info();
+    void draw_upgrade_info(glm::vec2, glm::vec2, float);
+};
+
+// ---------- rendering ore icons ----------
+class ore_icon_renderer {
+  private:
+    shader_prog& shader;
+    GLuint blockVAO;
+    GLuint oreIconsTexture;
+    void init_ore_icons();
+  public:
+    ore_icon_renderer(shader_prog&);
+    ~ore_icon_renderer();
+    void draw_ore_icon(glm::vec2, glm::vec2, float, int);
+};
+
+// ---------- rendering text ----------
+
+struct text_glyph {
+    GLuint textureID;
+    glm::ivec2 size;
+    glm::ivec2 bearing;
+    unsigned int advance;
+};
+
+class text_renderer {
+  private:
+    shader_prog& shader;
+    GLuint textVAO;
+    GLuint textVBO;
+    std::map<unsigned char, text_glyph> characters;
+    unsigned int fontSize;
+    void init_text(const char* fontPath);
+  public:
+    text_renderer(shader_prog&, const char* fontPath, unsigned int fontSize = 48);
+    ~text_renderer();
+    void draw_text(const std::string& text, float x, float y, float scale,
+                   glm::vec3 color, int viewportWidth, int viewportHeight);
+};
+
 // ---------- rendering the world ----------
 
 void draw_world(std::vector<double>&,
@@ -113,6 +166,23 @@ void draw_dots_network(const std::vector<glm::vec2>&,
 
 void draw_upgrade_menu(upgrade_renderer&, unsigned int, glm::vec2, const UpgradeMenu&);
 
-// ---------- rendering Text ----------
+// ---------- rendering upgrade hover info ----------
+
+void draw_upgrade_hover_info(upgrade_info_renderer&, 
+                                ore_icon_renderer&,
+                                int,
+                                int,
+                                text_renderer&, 
+                                glm::vec2, 
+                                unsigned int, 
+                                glm::vec2, 
+                                const UpgradeMenu&,
+                                Inventory&);
+
+// ---------- rendering ore icons ----------
+
+void draw_ore_icons(ore_icon_renderer&);
+
+void draw_ore_amounts(text_renderer&, ore_icon_renderer&, glm::vec2, unsigned int, glm::vec2, Inventory&);
 
 #endif

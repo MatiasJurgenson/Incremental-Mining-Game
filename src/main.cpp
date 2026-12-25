@@ -2,6 +2,9 @@
 #include <vector>
 #include <map>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <stdexcept>
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -25,7 +28,9 @@ const float perlin_height = static_cast<float>(world_height) / 5;
 int window_width = 1280;
 int window_height = 960;
 const float BLOCK_SIZE = 100.0f;
+const float MINING_RANGE = BLOCK_SIZE * 3.0f;
 const float SPEED = 300.0f;
+float mining_timer = 0.0f;
 
 // base stats for upgrades
 int sixth_sense_lvl = 0;
@@ -41,6 +46,7 @@ Inventory inventory;
 std::vector<double> world(world_width * world_height, 0);
 shader_prog shader_block(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/block.frag.glsl"));
 shader_prog shader_dots(ADD_ROOT("shaders/dots_network.vert.glsl"), ADD_ROOT("shaders/dots_network.frag.glsl"));
+shader_prog shader_text(ADD_ROOT("shaders/text.vert.glsl"), ADD_ROOT("shaders/text.frag.glsl"));
 std::string SCREEN = "game";
 
 // ---------- camera movement ----------
@@ -60,10 +66,13 @@ struct Camera {
   }
 };
 
+// mouse
 std::map<int, bool> keyboard = std::map<int, bool>();
 double mouse_x = 0.0;
 double mouse_y = 0.0;
+bool left_mouse_down = false;
 bool left_mouse_clicked = false;
+
 
 void init_keyboard(std::map<int, bool>& keyboard) {
   keyboard.insert(std::make_pair(GLFW_KEY_UP, false));
@@ -127,17 +136,21 @@ static void mouse_callback(GLFWwindow*, double xpos, double ypos) {
 }
 
 static void mouse_button_callback(GLFWwindow*, int button, int action, int) {
-  if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+  if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+
+  if (action == GLFW_PRESS) {
     left_mouse_clicked = true;
+    left_mouse_down = true;
+  } else if (action == GLFW_RELEASE) {
+    left_mouse_down = false;
   }
 }
-
 static void upgrade_input(UpgradeMenu& upgrade_menu) {
   if (!left_mouse_clicked) {
     return;
   }
 
-  upgrade_menu.update(static_cast<float>(mouse_x), static_cast<float>(mouse_y), glm::vec2(window_width, window_height), BLOCK_SIZE);
+  upgrade_menu.update(static_cast<float>(mouse_x), static_cast<float>(mouse_y), glm::vec2(window_width, window_height), BLOCK_SIZE, inventory);
   left_mouse_clicked = false;
   std::cout << "Upgrade-menu click at (" << mouse_x << ", " << mouse_y << ")\n";
 }
@@ -171,16 +184,56 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
   }
 }
 
+bool has_block_between(const std::vector<Block>& blocks,
+                       int start_col, int start_row,
+                       int target_col, int target_row) {
+  int x = start_col;
+  int y = start_row;
+  const int dx = std::abs(target_col - start_col);
+  const int sx = start_col < target_col ? 1 : -1;
+  const int dy = -std::abs(target_row - start_row);
+  const int sy = start_row < target_row ? 1 : -1;
+  int error = dx + dy;
+
+  while (x != target_col || y != target_row) {
+    const int twice_error = 2 * error;
+    if (twice_error >= dy) {
+      error += dy;
+      x += sx;
+    }
+    if (twice_error <= dx) {
+      error += dx;
+      y += sy;
+    }
+
+    if (x == target_col && y == target_row) {
+      break;
+    }
+    if (x < 0 || x >= world_width || y < 0 || y >= world_height) {
+      return true;
+    }
+    if (blocks[y * world_width + x].get_type() != 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 // block update logic
 void update_blocks(std::vector<Block>& blocks,
                    glm::vec2 camera_position,
                    glm::vec2 screen_size,
                    glm::vec2 world_view_size,
-                   unsigned int block_size) {
+                   unsigned int block_size,
+                   const Character& character,
+                   float delta_time) {
 
-  if (!left_mouse_clicked) return;
-  left_mouse_clicked = false;
-  
+  if (!left_mouse_clicked || !left_mouse_down) {
+    return;
+  }
+
+
   // Convert mouse position to world coordinates
   const glm::vec2 mouse_world(
     camera_position.x - world_view_size.x * 0.5f + static_cast<float>(mouse_x) * world_view_size.x / screen_size.x,
@@ -195,11 +248,43 @@ void update_blocks(std::vector<Block>& blocks,
 
   // Check if the block is within the world bounds
   if (column >= 0 && column < world_width && row >= 0 && row < world_height) {
-    Block& block = blocks[row * world_width + column];
-    block.take_damage(damage);
 
-    if (block.get_health() <= 0) {
-      inventory.update(block.get_type(), 1);
+    // where player is
+    const glm::vec2 player_center = character.position + character.size * 0.5f;
+    const int player_col = static_cast<int>(std::floor(player_center.x / static_cast<float>(block_size)));
+    const int player_row = static_cast<int>(std::floor(player_center.y / static_cast<float>(block_size)));
+
+    // Block center in world coordinates
+    const glm::vec2 block_center(
+      (static_cast<float>(column) + 0.5f) * block_size,
+      (static_cast<float>(row) + 0.5f) * block_size
+    );
+    const glm::vec2 offset = block_center - player_center;
+
+    // is outmost block
+    if (has_block_between(blocks, player_col, player_row, column, row)) {
+      mining_timer -= delta_time * mining_speed;
+      return;
+    }
+
+    // is in range
+    if (glm::dot(offset, offset) > MINING_RANGE * MINING_RANGE) {
+      mining_timer -= delta_time * mining_speed;
+      return;
+    }
+
+    Block& block = blocks[row * world_width + column];
+
+    // if timer is zero break block else remove time
+    if (mining_timer <= 0.0f ) {
+      mining_timer = 0.25f;
+      block.take_damage(damage);
+    } else {
+      mining_timer -= delta_time * mining_speed;
+    }
+
+    if (block.get_health() <= 0 && block.get_type() != 0) {
+      inventory.update(block.get_type() - 1, 1);
       block.update_type(0); // Change to air
       world[row * world_width + column] = 0.0; // Update world
 
@@ -276,7 +361,31 @@ int main(int argc, char* argv[]) {
 
   block_renderer block = block_renderer(shader_block);
   upgrade_renderer upgrade = upgrade_renderer(shader_block);
+  upgrade_info_renderer upgrade_info = upgrade_info_renderer(shader_block);
   damage_renderer damage = damage_renderer(shader_block);
+  ore_icon_renderer ore_icons = ore_icon_renderer(shader_block);
+
+  // Initialize text renderer with a font path
+  const char* font_paths[] = {
+    "/usr/share/fonts/gnu-free/FreeSans.ttf",
+    "/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf",
+    "/usr/share/fonts/google-droid-sans-fonts/DroidSans.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "C:/Windows/Fonts/arial.ttf"
+  };
+
+  const char* font_path = nullptr;
+  for (const char* candidate : font_paths) {
+    std::ifstream font_file(candidate);
+    if (font_file.good()) {
+      font_path = candidate;
+      break;
+    }
+  }
+  if (font_path == nullptr) {
+    throw std::runtime_error("Could not find a font file for text rendering");
+  }
+  text_renderer text = text_renderer(shader_text, font_path);
 
   // Character
   Quad charModel = createQuad();
@@ -309,6 +418,7 @@ int main(int argc, char* argv[]) {
   double previous_time = glfwGetTime();
   // main game loop
   while (!glfwWindowShouldClose(win)) {
+
     double current_time = glfwGetTime();
     double delta_time = current_time - previous_time;
     
@@ -337,8 +447,17 @@ int main(int argc, char* argv[]) {
       glDisable(GL_BLEND);
 
       update_upgrade_stats(upgradeMenu);
-      
 
+      shader_block.use();
+      draw_ore_amounts(text, ore_icons, glm::vec2(window_width, window_height), BLOCK_SIZE, glm::vec2(50.0f, 100.0f), inventory);
+
+      draw_upgrade_hover_info(upgrade_info, ore_icons,
+                              static_cast<int>(mouse_x), static_cast<int>(mouse_y),
+                              text, glm::vec2(window_width, window_height), BLOCK_SIZE,
+                              glm::vec2(0.0f), upgradeMenu, inventory);
+
+
+      
     // Render game
     } else if (SCREEN == "game") {
       shader_block.use();
@@ -353,7 +472,9 @@ int main(int argc, char* argv[]) {
         glm::vec2(main_camera->position.x, main_camera->position.y),
         glm::vec2(window_width, window_height),
         glm::vec2(viewWidth, viewHeight),
-        static_cast<unsigned int>(BLOCK_SIZE)
+        static_cast<unsigned int>(BLOCK_SIZE),
+        character,
+        delta_time
       );
 
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
@@ -380,6 +501,18 @@ int main(int argc, char* argv[]) {
 
       renderChar.draw(character);
 
+      shader_block.use();
+
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      shader_block.uniformMatrix4fv(
+        "projection",
+        glm::ortho(0.0f, static_cast<float>(window_width),
+                   static_cast<float>(window_height), 0.0f,
+                   -10.0f, 10.0f));
+      shader_block.uniformMatrix4fv("view", glm::mat4(1.0f));
+      draw_ore_amounts(text, ore_icons, glm::vec2(window_width, window_height), BLOCK_SIZE, glm::vec2(50.0f, 100.0f), inventory);
+      glDisable(GL_BLEND);
     }
 
     glfwSwapBuffers(win);

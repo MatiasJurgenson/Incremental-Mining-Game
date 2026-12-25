@@ -1,14 +1,37 @@
 #include "upgrades.hpp"
 #include <iostream>
 #include "shader_utils.hpp"
+#include "inventory.hpp"
 
 UpgradeMenu::UpgradeMenu()
     : sixth_sense_lvl(0),
       mining_speed(1),
       stamina(100),
+      upgrade_requirements{
+          {1, 10}, // 10 iron for Mining Speed I
+          {2, 10}, // 10 gold for Mining Speed II
+          {3, 10}, // 10 diamond for Mining Speed III
+          {1, 10}, // 10 iron for Stamina I
+          {2, 10}, // 10 gold for Stamina II
+          {3, 10}, // 10 diamond for Stamina III
+          {0, 10}, // 10 stone for Sixth Sense I
+          {1, 10}, // 10 iron for Sixth Sense II
+          {2, 10}  // 10 gold for Sixth Sense III
+      },
       upgrade_statuses{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f} {}
 
-void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, unsigned int block_size) {
+void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, unsigned int block_size, Inventory& inventory) {
+    std::vector<int> ores = inventory.get_ore_counts();
+
+    // lambda magic
+    const auto has_required_ores = [&](int upgrade_id) {
+        
+        // get ore type and see if it valid
+        // then check if the req is met
+        const auto ore_type = static_cast<std::size_t>(upgrade_requirements[upgrade_id].x);
+        return ore_type < ores.size() && ores[ore_type] >= upgrade_requirements[upgrade_id].y;
+    };
+
     // Update the upgrade menu based on mouse input
     int regular_buffer = 100;
 
@@ -34,13 +57,17 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             }
         }
         // Check if the mouse is over the mining speed upgrade
-        if (mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
-            mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) {
+        if ((mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
+            mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) && 
+            has_required_ores(locked_id)) {
             mining_speed *= 2; // Double the mining speed
             upgrade_statuses[locked_id] = 1.0f; // Mark as purchased
             if (locked_id + 1 < 3) {
                 upgrade_statuses[locked_id + 1] = 0.5f; // Unlock the next mining speed upgrade
             }
+
+            // Deduct the required ores from the inventory
+            inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Mining Speed Upgrade Purchased! current speed: " << mining_speed << std::endl;
         }
     }
@@ -55,13 +82,17 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             }
         }
         // Check if the mouse is over the stamina upgrade
-        if (mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
-            mouse_y >= positions[1][locked_id - 3].y && mouse_y <= positions[1][locked_id - 3].y + block_size) {
+        if ((mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
+            mouse_y >= positions[1][locked_id - 3].y && mouse_y <= positions[1][locked_id - 3].y + block_size) && 
+            has_required_ores(locked_id)) {
             stamina *= 2; // Double the stamina
             upgrade_statuses[locked_id] = 1.0f; // Mark as purchased
             if (locked_id + 1 < 6) {
                 upgrade_statuses[locked_id + 1] = 0.5f; // Unlock the next stamina upgrade
             }
+
+            // Deduct the required ores from the inventory
+            inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Stamina Upgrade Purchased! current stamina: " << stamina << std::endl;
         }
     }
@@ -77,8 +108,9 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
         }
 
         // Check if the mouse is over the sixth sense upgrade
-        if (mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
-            mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) {
+        if ((mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
+            mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) && 
+            has_required_ores(locked_id)) {
             sixth_sense_lvl++;
             upgrade_statuses[locked_id] = 1.0f; // Mark as purchased
             if (locked_id + 1 < 9) {
@@ -88,6 +120,9 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
                 upgrade_statuses[0] = 0.5f; // Unlock the mining speed upgrade
                 upgrade_statuses[3] = 0.5f; // Unlock the stamina upgrade
             }
+
+            // Deduct the required ores from the inventory
+            inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Sixth Sense Upgrade Purchased! Level: " << sixth_sense_lvl << std::endl;
         }
     }

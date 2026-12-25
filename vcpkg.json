@@ -3,7 +3,8 @@
     "glfw3",
     "opengl",
     "glew",
-    "glm"
+    "glm",
+    "freetype"
   ],
   "builtin-baseline": "120deac3062162151622ca4860575a33844ba10b",
   "overrides": [

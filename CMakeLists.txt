@@ -10,6 +10,7 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(Freetype REQUIRED)
 
 FetchContent_Declare(
   stb
@@ -50,4 +51,5 @@ target_link_libraries(game PRIVATE
   OpenGL::GL
   GLEW::GLEW
   glm::glm-header-only
+  Freetype::Freetype
 )
