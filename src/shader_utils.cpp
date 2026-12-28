@@ -137,6 +137,7 @@ std::string get_file_contents(const char *filename) {
 
 block_renderer::block_renderer(shader_prog& sp) : shader(sp) {
     this->rocksTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/Rocks.png");
+    this->oreTexture   = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/ores.png");
 
     this->init_block();
 }
@@ -265,6 +266,11 @@ void shader_prog::uniform2f(const char* name, float x, float y) {
     if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
     glUniform2f(loc, x, y);
 }
+void shader_prog::uniform2i(const char* name, int x, int y) {
+    GLint loc = glGetUniformLocation(prog, name);
+    if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
+    glUniform2i(loc, x, y);
+}
 void shader_prog::uniform3f(const char* name, float x, float y, float z) {
     GLint loc = glGetUniformLocation(prog, name);
     if (loc < 0) printf("WARNING: Location not found in shader program for variable %s.\n", name);
@@ -336,8 +342,67 @@ GLuint shader_prog::attributeVectorVec3(const char* name, std::vector<glm::vec3>
     return vboHandle;
 }
 
-// ---------- code taken from labs ----------
+// ---------- Renderer ----------
 
+/*
+void Renderer::init() {
+  GLuint vbo;
+  GLuint ebo;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->vao);
+  glGenBuffers(1, &vbo);
+  glGenBuffers(1, &ebo);
+
+  glBindVertexArray(this->vao);
+
+  glBindBuffer(GL_ARRAY_BUFFER, vbo);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0); 
+}
+
+Renderer::Renderer(shader_prog& sp, const std::vector<const char*>& textures) : shader(sp) {
+  std::vector<GLuint> t;
+  for (auto* texture : textures) {
+    std::string path = std::string(TASK_ROOT_PATH) + "/" + texture;
+    t.push_back(load_texture(GL_TEXTURE_2D, GL_RGBA, path.c_str()));  
+  }
+  this->textures = t;
+  this->init();
+}
+
+void Renderer::draw(Transform t, const Parameters& p) {
+  std::visit(overloaded{
+    [&](const TextParams& p) {},
+    [&](const BlockParams& p) {},
+    [&](const UpgradeParams& p) {},
+    [&](const DamageParams& p) {},
+    [&](const OreIconParams& p) {},
+    [&](const UpgradeInfoParams& p) {}
+  }, p);
+}
+
+Renderer::~Renderer() {
+    glDeleteVertexArrays(1, &this->vao);
+}
+*/
 
 // ---------- rendering one block ----------
 
@@ -596,6 +661,22 @@ void text_renderer::init_text(const char* fontPath) {
   FT_Done_FreeType(library);
 }
 
+// common transform function
+
+void transform(shader_prog* shader, Transform transform) {
+  shader->use();
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(transform.position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * transform.scale.x, 0.5f * transform.scale.y, 0.0f));
+  model = glm::rotate(model, glm::radians(transform.rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * transform.scale.x, -0.5f * transform.scale.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(transform.scale, 1.0f));
+
+  shader->uniformMatrix4fv("model", model);
+}
+
 void text_renderer::draw_text(const std::string& text, float x, float y, float scale,
                               glm::vec3 color, int viewportWidth, int viewportHeight) {
   this->shader.use();
@@ -607,6 +688,7 @@ void text_renderer::draw_text(const std::string& text, float x, float y, float s
   this->shader.uniform3f("textColor", color.x, color.y, color.z);
   this->shader.uniform1i("text", 0);
 
+  const GLboolean blendWasEnabled = glIsEnabled(GL_BLEND);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glActiveTexture(GL_TEXTURE0);
@@ -643,158 +725,100 @@ void text_renderer::draw_text(const std::string& text, float x, float y, float s
 
   glBindVertexArray(0);
   glBindTexture(GL_TEXTURE_2D, 0);
-  glDisable(GL_BLEND);
+  if (!blendWasEnabled) {
+    glDisable(GL_BLEND);
+  }
 }
 
-void block_renderer::draw_block(glm::vec2 position, glm::vec2 size, float rotation, int area) {
-  glm::mat4 model = glm::mat4(1.0f);
-  model = glm::translate(model, glm::vec3(position, 0.0f));
-
-  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
-  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
-  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
-
-  model = glm::scale(model, glm::vec3(size, 1.0f));
-
-  this->shader.uniformMatrix4fv("model", model);
+void block_renderer::draw_block(Transform t, int area, int ore_type) {
+  transform(&(this->shader), t);
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->rocksTexture);
-  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileTexture", 0);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, this->oreTexture);
+
+  this->shader.uniform1i("oreTexture", 1);
+  this->shader.uniform1i("oreType", ore_type - 2);
+  this->shader.uniform2f("oreTextureSize", 128.0f, 32.0f);
   const glm::ivec2 tile = block_tile(area);
-  this->shader.uniform1i("tileIndexX", tile.x);
-  this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("tileIndex", tile.x, tile.y);
   this->shader.uniform2f("textureSize", 384.0f, 192.0f);
-
   this->shader.uniform1f("alpha", 1.0f);
-
-  this->shader.uniform1i("tileCountX", 12);
-  this->shader.uniform1i("tileCountY", 6);
+  this->shader.uniform2f("tileCount", 12, 6);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
 
-void upgrade_renderer::draw_upgrade(glm::vec2 position, glm::vec2 size, float rotation, int upgrade_id, float alpha) {
-  glm::mat4 model = glm::mat4(1.0f);
-  model = glm::translate(model, glm::vec3(position, 0.0f));
-
-  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
-  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
-  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
-
-  model = glm::scale(model, glm::vec3(size, 1.0f));
-
-  this->shader.uniformMatrix4fv("model", model);
+void upgrade_renderer::draw_upgrade(Transform t, int upgrade_id, float alpha) {
+  transform(&this->shader, t);
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->iconsTexture);
-  this->shader.uniform1i("blockTexture", 0);
+
+  this->shader.uniform1i("tileTexture", 0);
   const glm::ivec2 tile = upgrade_tile(upgrade_id);
-  this->shader.uniform1i("tileIndexX", tile.x);
-  this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("tileIndex", tile.x, tile.y);
   this->shader.uniform2f("textureSize", 96.0f, 96.0f);
-
   this->shader.uniform1f("alpha", alpha);
-
-  this->shader.uniform1i("tileCountX", 3);
-  this->shader.uniform1i("tileCountY", 3);
+  this->shader.uniform2f("tileCount", 3, 3);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
 
-void damage_renderer::draw_damage(glm::vec2 position, glm::vec2 size, float rotation, int damage_id) {
-  glm::mat4 model = glm::mat4(1.0f);
-  model = glm::translate(model, glm::vec3(position, 0.0f));
-
-  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
-  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
-  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
-
-  model = glm::scale(model, glm::vec3(size, 1.0f));
-
-  this->shader.uniformMatrix4fv("model", model);
+void damage_renderer::draw_damage(Transform t, int damage_id) {
+  transform(&this->shader, t);
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->damageTexture);
-  this->shader.uniform1i("blockTexture", 0);
-  this->shader.uniform1i("tileIndexX", damage_id);
-  this->shader.uniform1i("tileIndexY", 0);
+
+  this->shader.uniform1i("tileTexture", 0);
+  this->shader.uniform2f("tileIndex", damage_id, 0);
   this->shader.uniform2f("textureSize", 160.0f, 32.0f);
   this->shader.uniform1f("alpha", 1.0f);
-
-  this->shader.uniform1i("tileCountX", 5);
-  this->shader.uniform1i("tileCountY", 1);
+  this->shader.uniform2f("tileCount", 5, 1);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
 
-void ore_icon_renderer::draw_ore_icon(glm::vec2 position, glm::vec2 size, float rotation, int ore_id) {
-  this->shader.use();
-
-  glm::mat4 model = glm::mat4(1.0f);
-  model = glm::translate(model, glm::vec3(position, 0.0f));
-
-  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
-  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
-  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
-
-  model = glm::scale(model, glm::vec3(size, 1.0f));
-
-  this->shader.uniformMatrix4fv("model", model);
+void ore_icon_renderer::draw_ore_icon(Transform t, int ore_id) {
+  transform(&this->shader, t);
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->oreIconsTexture);
-  this->shader.uniform1i("blockTexture", 0);
-  this->shader.uniform1i("tileIndexX", ore_id);
-  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform1i("tileTexture", 0);
+  this->shader.uniform2f("tileIndex", ore_id, 0);
   this->shader.uniform2f("textureSize", 160.0f, 32.0f);
-
   this->shader.uniform1f("alpha", 1.0f);
-
-  this->shader.uniform1i("tileCountX", 5);
-  this->shader.uniform1i("tileCountY", 1);
+  this->shader.uniform2f("tileCount", 5, 1);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
 
-void upgrade_info_renderer::draw_upgrade_info(glm::vec2 position, glm::vec2 size, float rotation) {
-  this->shader.use();
-
-  glm::mat4 model = glm::mat4(1.0f);
-  model = glm::translate(model, glm::vec3(position, 0.0f));
-
-  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
-  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
-  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
-
-  model = glm::scale(model, glm::vec3(size, 1.0f));
-
-  this->shader.uniformMatrix4fv("model", model);
+void upgrade_info_renderer::draw_upgrade_info(Transform t) {
+  transform(&this->shader, t); 
 
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->hoverTexture);
-  this->shader.uniform1i("blockTexture", 0);
-  this->shader.uniform1i("tileIndexX", 0);
-  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform1i("tileTexture", 0);
+  this->shader.uniform2f("tileIndex", 0, 0);
   this->shader.uniform2f("textureSize", 94.0f, 64.0f);
-
   this->shader.uniform1f("alpha", 1.0f);
-
-  this->shader.uniform1i("tileCountX", 1);
-  this->shader.uniform1i("tileCountY", 1);
+  this->shader.uniform2f("tileCount", 1, 1);
 
   glBindVertexArray(this->upgrade_infoVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -817,7 +841,7 @@ void draw_world(std::vector<double>& world,
                 glm::vec2 camera_position,
                 glm::vec2 viewport_size) {
 
-  // drawonly the blocks that are visible in the viewport                  
+  // draw only the blocks that are visible in the viewport                  
   const int first_column = std::max(
       0, static_cast<int>(std::floor((camera_position.x - 0.5 * viewport_size.x) / block_size)));
   const int end_column = std::min(
@@ -828,12 +852,12 @@ void draw_world(std::vector<double>& world,
   const int end_row = std::min(
       static_cast<int>(world_height),
       static_cast<int>(std::ceil((camera_position.y + 0.5 * viewport_size.y) / block_size)));
+  glm::vec2 size = glm::vec2(block_size);
 
   for (int i = first_row; i < end_row; ++i) {
     for (int j = first_column; j < end_column; ++j) {
       if (world[i * world_width + j] > drawing_threshold) {
         glm::vec2 position = glm::vec2(j * block_size, i * block_size);
-        glm::vec2 size = glm::vec2(block_size);
 
         // This vector will hold the 3x3 area around the current block,
         // where each element is 1 if the corresponding block is solid and 0 if it is empty.
@@ -862,10 +886,11 @@ void draw_world(std::vector<double>& world,
         }
 
         int damage_id = world_blocks_states[i * world_width + j].get_damage_level();
+        int ore_type = world_blocks_states[i * world_width + j].get_type();
 
         if (damage_id <= 5) {
-            block.draw_block(position, size, 0, areaMask);
-            block_damage.draw_damage(position, size, 0, damage_id);
+            block.draw_block({position, size, 0}, areaMask, ore_type);
+            block_damage.draw_damage({position, size, 0}, damage_id);
         }
       }
     }
@@ -954,7 +979,7 @@ void draw_upgrade_menu(upgrade_renderer& upgrade_renderer,
             glm::vec2 size = glm::vec2(block_size);
             int upgrade_id = i * 3 + j;
             float alpha = upgradeMenu.get_upgrade_statuses()[upgrade_id];
-            upgrade_renderer.draw_upgrade(position, size, 0, upgrade_id, alpha);
+            upgrade_renderer.draw_upgrade({position, size, 0}, upgrade_id, alpha);
         }
     }
 }
@@ -966,7 +991,7 @@ void draw_upgrade_menu(upgrade_renderer& upgrade_renderer,
 void draw_ore_icons(ore_icon_renderer& ore_icon_renderer, unsigned int block_size, glm::vec2 offset, int ore_id) {
     int icon_size = block_size / 2; // Size of each ore icon
     glm::vec2 size = glm::vec2(icon_size);
-    ore_icon_renderer.draw_ore_icon(offset, size, 0, ore_id);
+    ore_icon_renderer.draw_ore_icon({offset, size, 0}, ore_id);
 
 }
 
@@ -1021,7 +1046,7 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) {
 
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Mining Speed Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Increases mining speed";
@@ -1030,7 +1055,7 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 150, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 
                 // Draw the required ore icon and amount
-                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                ore_icon_renderer.draw_ore_icon({glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0}, upgradeRequirements[locked_id].x);
                 std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
                 text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
             
@@ -1048,7 +1073,7 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             mouse_y >= positions[0][unlocked_id].y && mouse_y <= positions[0][unlocked_id].y + block_size) {
             
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Mining Speed Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Increases mining speed";
@@ -1074,14 +1099,14 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             
             
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Stamina Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Increases stamina by 2x";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 
                 // Draw the required ore icon and amount
-                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                ore_icon_renderer.draw_ore_icon({glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0}, upgradeRequirements[locked_id].x);
                 std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
                 text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
             
@@ -1099,7 +1124,7 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             mouse_y >= positions[1][unlocked_id - 3].y && mouse_y <= positions[1][unlocked_id - 3].y + block_size) {
             
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Stamina Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Increases stamina by 2x";
@@ -1123,14 +1148,14 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) {
             
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Sixth Sense Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Reveals " + oreNames[upgradeRequirements[locked_id].x] + " ores";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 
                 // Draw the required ore icon and amount
-                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                ore_icon_renderer.draw_ore_icon({glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0}, upgradeRequirements[locked_id].x);
                 std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
                 text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
             
@@ -1149,7 +1174,7 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             mouse_y >= positions[2][unlocked_id - 6].y && mouse_y <= positions[2][unlocked_id - 6].y + block_size) {
             
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Sixth Sense Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Reveals " + oreNames[upgradeRequirements[unlocked_id].x] + " ores";
@@ -1157,7 +1182,6 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             
         }
     } 
-
 }
 
 void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_renderer, glm::vec2 viewport_size, unsigned int block_size, glm::vec2 offset, Inventory& inventory) {
@@ -1169,7 +1193,7 @@ void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_
 
             glm::vec2 iconPosition = offset + glm::vec2(i * (block_size / 2 + 10), 0);
             
-            ore_icon_renderer.draw_ore_icon(iconPosition, glm::vec2(block_size / 2), 0, i);
+            ore_icon_renderer.draw_ore_icon({iconPosition, glm::vec2(block_size / 2), 0}, i);
             std::string oreAmountText = std::to_string(oreAmounts[i]);
             glm::vec2 textPosition = iconPosition + glm::vec2(block_size / 2 + 5, block_size / 2 - 5);
             text_renderer.draw_text(oreAmountText, textPosition.x, textPosition.y, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);

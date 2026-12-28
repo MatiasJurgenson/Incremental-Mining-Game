@@ -14,4 +14,5 @@ public:
 private:
     int type; // Type of the block (e.g., stone, iron, etc.)
     int health; // Health of the block
+    int maxHealth;
 };

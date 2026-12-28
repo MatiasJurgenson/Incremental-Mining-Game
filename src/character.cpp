@@ -8,12 +8,12 @@ Character::Character(glm::vec2 startPosition)
       velocity(glm::vec2(0.0f, 0.0f)),
       moveDirection(glm::vec2(0.0f, 0.0f)),
       size(glm::vec2(32.0f, 48.0f)),
-      acceleration(500.0f),
+      acceleration(700.0f),
       deceleration(700.0f),
-      maxSpeed(200.0f),
+      maxSpeed(500.0f),
       gravity(1000.0f),
       onGround(false),
-      jumpStrength(350.0f) {}
+      jumpStrength(800.0f) {}
 
 void Character::update(float deltaTime) {
     velocity.x += moveDirection.x * acceleration * deltaTime;
