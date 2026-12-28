@@ -3,22 +3,20 @@
 #include "shader_utils.hpp"
 #include "block.hpp"
 
-Block::Block(int type, int health) : type(type), health(health) {}
+Block::Block(int type, int health) : type(type), health(health), maxHealth{health} {}
 
 int Block::get_damage_level() {
-    if (health == 100) {
+    if (health >= maxHealth) {
         return 0; // No damage
-    } else if (health >= 80) {
+    } else if (health >= 0.75 * maxHealth) {
         return 1; // Minor damage
-    } else if (health >= 60) {
+    } else if (health >= 0.5 * maxHealth) {
         return 2; // Moderate damage
-    } else if (health >= 40) {
+    } else if (health >= 0.25 * maxHealth) {
         return 3; // Severe damage
-    } else if (health >= 20) {
-        return 4; // Critical damage
     } else {
-        return 5; // Destroyed
-    }
+        return 4; // Critical damage
+    } 
 }
 
 void Block::take_damage(int damage) {

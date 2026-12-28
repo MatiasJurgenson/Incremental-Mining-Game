@@ -21,7 +21,6 @@ FetchContent_MakeAvailable(stb)
 
 add_executable(game
   src/main.cpp
-  src/perlin.cpp
   src/utils.cpp
   src/shader_utils.cpp
   src/texture_util.cpp

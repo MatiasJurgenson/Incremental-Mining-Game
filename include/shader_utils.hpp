@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <variant>
 #include <GL/glew.h>
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
@@ -34,6 +35,7 @@ public:
     void uniform1i(const char* name, int i);
     void uniform1f(const char* name, float f);
     void uniform2f(const char* name, float x, float y);
+    void uniform2i(const char* name, int x, int y);
     void uniform3f(const char* name, float x, float y, float z);
     void uniformMatrix4fv(const char* name, const float* matrix);
     void uniformMatrix4fv(const char* name, glm::mat4 matrix);
@@ -41,8 +43,73 @@ public:
     GLuint attributeVectorVec3(const char* name, std::vector<glm::vec3> vectorVec3);
 };
 
-// ---------- code taken from labs ----------
+// ---------- parameters to draw calls ----------
 
+struct Transform {
+  glm::vec2 position; // x, y coords
+  glm::vec2 scale; // x, y scale
+  float rotation; // degrees
+};
+
+/*
+struct TextParams {
+  std::string text;
+  glm::vec3 color;
+  int viewportWidth, viewportHeight;
+};
+
+struct BlockParams {
+  int area, oreType;
+};
+
+struct UpgradeParams {
+  int upgradeId;
+  float alpha;
+};
+
+struct DamageParams {
+  int damageId;
+};
+
+struct OreIconParams {
+  int oreId;
+};
+
+struct UpgradeInfoParams {};
+
+using Parameters = std::variant<
+  TextParams,
+  BlockParams,
+  UpgradeParams,
+  DamageParams,
+  OreIconParams,
+  UpgradeInfoParams
+>;
+
+template<class... Ts>
+struct overloaded : Ts... {
+  using Ts::operator()...;
+};
+
+template<class... Ts>
+overloaded(Ts...) -> overloaded<Ts...>;
+
+// ---------- renderers ----------
+
+class Renderer {
+  private:
+    shader_prog& shader;
+    GLuint vao;
+    std::vector<GLuint> textures;
+    void init();
+  public:
+    Renderer(shader_prog& in_shader, const std::vector<const char*>& textures);
+    ~Renderer();
+    void draw(Transform t, const Parameters& params);
+};
+*/
+
+void transform(shader_prog* shader, Transform transform);
 
 // ---------- rendering one block ----------
 
@@ -51,11 +118,12 @@ class block_renderer {
     shader_prog& shader;
     GLuint blockVAO;
     GLuint rocksTexture;
+    GLuint oreTexture;
     void init_block();
   public:
     block_renderer(shader_prog&);
     ~block_renderer();
-    void draw_block(glm::vec2, glm::vec2, float, int);
+    void draw_block(Transform t, int, int);
 };
 
 // ---------- rendering one block ----------
@@ -70,7 +138,7 @@ class upgrade_renderer {
   public:
     upgrade_renderer(shader_prog&);
     ~upgrade_renderer();
-    void draw_upgrade(glm::vec2, glm::vec2, float, int, float);
+    void draw_upgrade(Transform t, int, float);
 };
 
 // ---------- rendering damage ----------
@@ -84,7 +152,7 @@ class damage_renderer {
   public:
     damage_renderer(shader_prog&);
     ~damage_renderer();
-    void draw_damage(glm::vec2, glm::vec2, float, int);
+    void draw_damage(Transform t, int);
 };
 
 // ---------- rendering upgrade hover info ----------
@@ -98,7 +166,7 @@ class upgrade_info_renderer {
     upgrade_info_renderer(shader_prog&);
     ~upgrade_info_renderer();
     void draw_upgrade_hover_info();
-    void draw_upgrade_info(glm::vec2, glm::vec2, float);
+    void draw_upgrade_info(Transform t);
 };
 
 // ---------- rendering ore icons ----------
@@ -111,7 +179,7 @@ class ore_icon_renderer {
   public:
     ore_icon_renderer(shader_prog&);
     ~ore_icon_renderer();
-    void draw_ore_icon(glm::vec2, glm::vec2, float, int);
+    void draw_ore_icon(Transform t, int);
 };
 
 // ---------- rendering text ----------
@@ -140,27 +208,28 @@ class text_renderer {
 
 // ---------- rendering the world ----------
 
-void draw_world(std::vector<double>&,
-                std::vector<Block>& world_blocks_states,
-                unsigned int,
-                unsigned int,
-                block_renderer&,
-                damage_renderer&,
-                unsigned int,
-                float,
-                glm::vec2,
-                glm::vec2);
-
-// ---------- rendering the world ----------
+void draw_world(
+  std::vector<double>&,
+  std::vector<Block>& world_blocks_states,
+  unsigned int,
+  unsigned int,
+  block_renderer&,
+  damage_renderer&,
+  unsigned int,
+  float,
+  glm::vec2,
+  glm::vec2);
 
 // ---------- rendering Dots Network ----------
 
-void draw_dots_network(const std::vector<glm::vec2>&,
-                       shader_prog&,
-                       float,
-                       bool,
-                       float,
-                       float);
+void draw_dots_network(
+  const std::vector<glm::vec2>&,
+  shader_prog&,
+  float,
+  bool,
+  float,
+  float
+);
 
 // ---------- rendering Upgrade menu ----------
 
@@ -168,16 +237,18 @@ void draw_upgrade_menu(upgrade_renderer&, unsigned int, glm::vec2, const Upgrade
 
 // ---------- rendering upgrade hover info ----------
 
-void draw_upgrade_hover_info(upgrade_info_renderer&, 
-                                ore_icon_renderer&,
-                                int,
-                                int,
-                                text_renderer&, 
-                                glm::vec2, 
-                                unsigned int, 
-                                glm::vec2, 
-                                const UpgradeMenu&,
-                                Inventory&);
+void draw_upgrade_hover_info(
+  upgrade_info_renderer&, 
+  ore_icon_renderer&,
+  int,
+  int,
+  text_renderer&, 
+  glm::vec2, 
+  unsigned int, 
+  glm::vec2, 
+  const UpgradeMenu&,
+  Inventory&
+);
 
 // ---------- rendering ore icons ----------
 

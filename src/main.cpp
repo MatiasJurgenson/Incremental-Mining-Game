@@ -9,9 +9,8 @@
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 
-#include "perlin.hpp"
 #include "shader_utils.hpp"
-
+#include "utils.hpp"
 #include "geometry.hpp"
 #include "character.hpp"
 #include "characterRenderer.hpp"
@@ -22,12 +21,16 @@
 #include "block.hpp"
 
 const int world_width = 64;
-const int world_height = 256;
-const float perlin_width = static_cast<float>(world_width) / 5;
-const float perlin_height = static_cast<float>(world_height) / 5;
+const int world_height = 128;
+const float perlin_width = static_cast<float>(world_width) / 10;
+const float perlin_height = static_cast<float>(world_height) / 10;
 int window_width = 1280;
 int window_height = 960;
 const float BLOCK_SIZE = 100.0f;
+const float world_border_left = 0;
+const float world_border_right = BLOCK_SIZE * world_width;
+const float world_border_bottom = BLOCK_SIZE * world_height;
+const float world_border_top = 0;
 const float MINING_RANGE = BLOCK_SIZE * 3.0f;
 const float SPEED = 300.0f;
 float mining_timer = 0.0f;
@@ -45,26 +48,10 @@ Inventory inventory;
 
 std::vector<double> world(world_width * world_height, 0);
 shader_prog shader_block(ADD_ROOT("shaders/block.vert.glsl"), ADD_ROOT("shaders/block.frag.glsl"));
+shader_prog shader_tile(ADD_ROOT("shaders/tile.vert.glsl"), ADD_ROOT("shaders/tile.frag.glsl"));
 shader_prog shader_dots(ADD_ROOT("shaders/dots_network.vert.glsl"), ADD_ROOT("shaders/dots_network.frag.glsl"));
 shader_prog shader_text(ADD_ROOT("shaders/text.vert.glsl"), ADD_ROOT("shaders/text.frag.glsl"));
 std::string SCREEN = "game";
-
-// ---------- camera movement ----------
-
-struct Camera {
-  glm::vec3 position;
-  glm::mat4 projection;
-  glm::mat4 view; 
-  Camera(glm::mat4 in_projection, glm::vec3 subject) {
-    position = subject + glm::vec3(0, 0, 5);
-    projection = in_projection;
-    view = glm::lookAt(
-      position,
-      subject,
-      glm::vec3(0,1,0)
-    );
-  }
-};
 
 // mouse
 std::map<int, bool> keyboard = std::map<int, bool>();
@@ -86,22 +73,6 @@ void init_keyboard(std::map<int, bool>& keyboard) {
 }
 
 static void input(float delta_time, float speed, Camera* camera, Character& character) {
-  // Camera
-  /*
-  if (keyboard.at(GLFW_KEY_UP)) {
-    camera->position.y -= speed * delta_time;
-  }
-  if (keyboard.at(GLFW_KEY_DOWN)) {
-    camera->position.y += speed * delta_time;
-  }
-  if (keyboard.at(GLFW_KEY_LEFT)) {
-    camera->position.x -= speed * delta_time;
-  }
-  if (keyboard.at(GLFW_KEY_RIGHT)) {
-    camera->position.x += speed * delta_time;
-  }
-  */
-
   // Character
   glm::vec2 direction(0.0f);
   if (keyboard.at(GLFW_KEY_W)) {
@@ -117,16 +88,6 @@ static void input(float delta_time, float speed, Camera* camera, Character& char
     direction.x += 1.0f;
   }
   character.move(direction);
-
-}
-
-void camera_update(Camera* main_camera, Character& character) {
-  main_camera->position = glm::vec3(character.position, 5);
-  main_camera->view = glm::lookAt(
-    main_camera->position,
-    glm::vec3(character.position, 0),
-    glm::vec3(0, 1, 0)
-  );
 }
 
 // ---------- mouse input ----------
@@ -154,9 +115,6 @@ static void upgrade_input(UpgradeMenu& upgrade_menu) {
   left_mouse_clicked = false;
   std::cout << "Upgrade-menu click at (" << mouse_x << ", " << mouse_y << ")\n";
 }
-
-// ---------- camera movement ----------
-
 
 static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
   if (action == GLFW_PRESS || action == GLFW_REPEAT) {
@@ -346,28 +304,28 @@ int main(int argc, char* argv[]) {
   glfwSetCursorPosCallback(win, mouse_callback);
   glfwSetMouseButtonCallback(win, mouse_button_callback);
 
-  generate_world(world, world_width, world_height, perlin_width, perlin_height);
+  generate_perlin_noise(world, world_width, world_height, perlin_width, perlin_height);
 
-  // Create world blocks based on the generated world data
-  // TODO: add ore types
   std::vector<Block> world_blocks_states;
-  for (int i = 0; i < world.size(); ++i) {
-    if (world[i] > 0.5) { 
-      world_blocks_states.emplace_back(1, 100); // Type 1 (stone) block with 100 health
-    } else {
-      world_blocks_states.emplace_back(0, 0); // Type 0 (air) block with 0 health
-    }
-  }
+  generate_world(
+    world,
+    world_width,
+    world_height,
+    perlin_width,
+    perlin_height,
+    world_blocks_states 
+  );
 
   block_renderer block = block_renderer(shader_block);
-  upgrade_renderer upgrade = upgrade_renderer(shader_block);
-  upgrade_info_renderer upgrade_info = upgrade_info_renderer(shader_block);
-  damage_renderer damage = damage_renderer(shader_block);
-  ore_icon_renderer ore_icons = ore_icon_renderer(shader_block);
+  upgrade_renderer upgrade = upgrade_renderer(shader_tile);
+  upgrade_info_renderer upgrade_info = upgrade_info_renderer(shader_tile);
+  damage_renderer damage_ren = damage_renderer(shader_tile);
+  ore_icon_renderer ore_icons = ore_icon_renderer(shader_tile);
 
   // Initialize text renderer with a font path
   const char* font_paths[] = {
     "/usr/share/fonts/gnu-free/FreeSans.ttf",
+    "/usr/share/fonts/gnu-free/FreeSans.otf",
     "/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf",
     "/usr/share/fonts/google-droid-sans-fonts/DroidSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -389,25 +347,21 @@ int main(int argc, char* argv[]) {
 
   // Character
   Quad charModel = createQuad();
-  Character character = Character(glm::vec2(640.0f, 50.0f));
-  CharacterRenderer renderChar = CharacterRenderer(shader_block, charModel);
+  Character character = Character(glm::vec2(0, 9 * BLOCK_SIZE));
+  CharacterRenderer renderChar = CharacterRenderer(shader_tile, charModel);
   Collision playerCollision = {
     character.position,
     character.size
   };
 
   // Camera
-  float aspect = static_cast<float>(window_width) / window_height;
-  float zoom = 2;
-  float viewHeight = window_height * (1 / zoom);
-  float viewWidth = aspect * viewHeight;
+  float zoom = 0.5;
 
   Camera* main_camera = new Camera(
-    glm::ortho(-0.5f * viewWidth, 0.5f * viewWidth,
-               0.5f * viewHeight, -0.5f * viewHeight,
-               -10.f, 10.f
-    ),
-    glm::vec3(character.position, 0)
+    glm::vec3(character.position, 0),
+    window_width,
+    window_height,
+    zoom
   );
 
   // upgrade menu
@@ -424,6 +378,7 @@ int main(int argc, char* argv[]) {
     
     // Render upgrade menu
     if (SCREEN == "upgrade") {
+
       upgrade_input(upgradeMenu);
 
       glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -432,59 +387,70 @@ int main(int argc, char* argv[]) {
       dotsNetwork.moveDots(delta_time * 100);
       dotsNetwork.draw(shader_dots, 50.0f, true, window_width, window_height);
 
-      shader_block.use();
-      shader_block.uniformMatrix4fv(
-        "projection",
-        glm::ortho(0.f, static_cast<float>(window_width),
-               static_cast<float>(window_height), 0.f,
-               -10.f, 10.f));
-      shader_block.uniformMatrix4fv("view", glm::mat4(1.0f));
+      shader_tile.use();
+      shader_tile.uniformMatrix4fv(
+        "projection", 
+        glm::ortho(
+          0.f, static_cast<float>(window_width),
+          static_cast<float>(window_height), 0.f,
+          -10.f, 10.f
+        )
+      );
+      shader_tile.uniformMatrix4fv("view", glm::mat4(1.f));
 
       // blending for upgrade menu
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       draw_upgrade_menu(upgrade, BLOCK_SIZE, glm::vec2(window_width, window_height), upgradeMenu);
-      glDisable(GL_BLEND);
 
       update_upgrade_stats(upgradeMenu);
 
-      shader_block.use();
       draw_ore_amounts(text, ore_icons, glm::vec2(window_width, window_height), BLOCK_SIZE, glm::vec2(50.0f, 100.0f), inventory);
 
-      draw_upgrade_hover_info(upgrade_info, ore_icons,
-                              static_cast<int>(mouse_x), static_cast<int>(mouse_y),
-                              text, glm::vec2(window_width, window_height), BLOCK_SIZE,
-                              glm::vec2(0.0f), upgradeMenu, inventory);
-
-
+      draw_upgrade_hover_info(
+        upgrade_info, ore_icons,
+        static_cast<int>(mouse_x), static_cast<int>(mouse_y),
+        text, glm::vec2(window_width, window_height), BLOCK_SIZE,
+        glm::vec2(0.0f), upgradeMenu, inventory
+      );
+      glDisable(GL_BLEND);
       
     // Render game
     } else if (SCREEN == "game") {
+
       shader_block.use();
+      shader_block.uniformMatrix4fv("projection", main_camera->projection);
+      shader_block.uniformMatrix4fv("view", main_camera->view);
+
       glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       
       input(delta_time, 300.0f, main_camera, character);
-      camera_update(main_camera, character);
+      camera_update(main_camera, character, world_border_left, world_border_right, world_border_top, world_border_bottom);
 
       update_blocks(
         world_blocks_states,
         glm::vec2(main_camera->position.x, main_camera->position.y),
         glm::vec2(window_width, window_height),
-        glm::vec2(viewWidth, viewHeight),
+        glm::vec2(main_camera->view_w, main_camera->view_h),
         static_cast<unsigned int>(BLOCK_SIZE),
         character,
         delta_time
       );
 
-      shader_block.uniformMatrix4fv("projection", main_camera->projection);
-      shader_block.uniformMatrix4fv("view", main_camera->view);
+      shader_tile.use();
+      shader_tile.uniformMatrix4fv("projection", main_camera->projection);
+      shader_tile.uniformMatrix4fv("view", main_camera->view);
+
+      shader_block.use();
 
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      draw_world(world, world_blocks_states, world_width, world_height, block, damage, BLOCK_SIZE, .5f,
-                 glm::vec2(main_camera->position.x, main_camera->position.y),
-                 glm::vec2(window_width, window_height));
+      draw_world(
+        world, world_blocks_states, world_width, world_height, block, damage_ren, BLOCK_SIZE, .5f,
+        glm::vec2(main_camera->position.x, main_camera->position.y),
+        glm::vec2(main_camera->view_w, main_camera->view_h)
+      );
       glDisable(GL_BLEND);
 
       // Character
@@ -493,24 +459,31 @@ int main(int argc, char* argv[]) {
       // Collision: x-axis
       character.position.x += character.velocity.x * delta_time;
       resolveCollision(character, playerCollision, world, BLOCK_SIZE, world_width, world_height, Axis::X);
+      character.position.x = glm::clamp(character.position.x, world_border_left, world_border_right - character.size.x);
 
       // Collision: y-axis
       character.position.y += character.velocity.y * delta_time;
       character.onGround = false;
       resolveCollision(character, playerCollision, world, BLOCK_SIZE, world_width, world_height, Axis::Y);
+      character.position.y = glm::clamp(character.position.y, world_border_top - character.size.y, world_border_bottom - character.size.y);
+
+      shader_tile.use();
+      shader_tile.uniformMatrix4fv("projection", main_camera->projection);
+      shader_tile.uniformMatrix4fv("view", main_camera->view);
 
       renderChar.draw(character);
 
-      shader_block.use();
-
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      shader_block.uniformMatrix4fv(
-        "projection",
-        glm::ortho(0.0f, static_cast<float>(window_width),
-                   static_cast<float>(window_height), 0.0f,
-                   -10.0f, 10.0f));
-      shader_block.uniformMatrix4fv("view", glm::mat4(1.0f));
+      shader_tile.uniformMatrix4fv(
+        "projection", 
+        glm::ortho(
+          0.f, static_cast<float>(window_width),
+          static_cast<float>(window_height), 0.f,
+          -10.f, 10.f
+        )
+      );
+      shader_tile.uniformMatrix4fv("view", glm::mat4(1.f));
       draw_ore_amounts(text, ore_icons, glm::vec2(window_width, window_height), BLOCK_SIZE, glm::vec2(50.0f, 100.0f), inventory);
       glDisable(GL_BLEND);
     }
