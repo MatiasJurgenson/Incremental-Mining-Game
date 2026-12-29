@@ -20,8 +20,8 @@
 #include "inventory.hpp"
 #include "block.hpp"
 
-const int world_width = 64;
-const int world_height = 128;
+const int world_width = 128;
+const int world_height = 256;
 const float perlin_width = static_cast<float>(world_width) / 10;
 const float perlin_height = static_cast<float>(world_height) / 10;
 int window_width = 1280;
@@ -506,7 +506,15 @@ int main(int argc, char* argv[]) {
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       draw_world(
-        world, world_blocks_states, world_width, world_height, block, damage_ren, BLOCK_SIZE, .5f,
+        upgradeMenu, 
+        world, 
+        world_blocks_states, 
+        world_width, 
+        world_height, 
+        block, 
+        damage_ren, 
+        BLOCK_SIZE, 
+        .5f,
         glm::vec2(main_camera->position.x, main_camera->position.y),
         glm::vec2(main_camera->view_w, main_camera->view_h)
       );

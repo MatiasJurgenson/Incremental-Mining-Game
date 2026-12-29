@@ -819,7 +819,7 @@ void text_renderer::draw_text(const std::string& text, float x, float y, float s
   }
 }
 
-void block_renderer::draw_block(Transform t, int area, int ore_type) {
+void block_renderer::draw_block(Transform t, int area, int ore_type, int sixth_sense_level) {
   transform(&(this->shader), t);
 
   //bind the texture
@@ -832,6 +832,7 @@ void block_renderer::draw_block(Transform t, int area, int ore_type) {
   this->shader.uniform1i("oreTexture", 1);
   this->shader.uniform1i("oreType", ore_type - 2);
   this->shader.uniform2f("oreTextureSize", 128.0f, 32.0f);
+  this->shader.uniform1i("sixthSenseLevel", sixth_sense_level);
   const glm::ivec2 tile = block_tile(area);
   this->shader.uniform2f("tileIndex", tile.x, tile.y);
   this->shader.uniform2f("textureSize", 384.0f, 192.0f);
@@ -982,17 +983,19 @@ void highlight_renderer::draw_highlight(glm::vec2 position, glm::vec2 size, floa
 
 // ---------- rendering the world ----------
 
-void draw_world(std::vector<double>& world,
-                std::vector<Block>& world_blocks_states,
-                unsigned int world_width,
-                unsigned int world_height,
-                block_renderer& block,
-                damage_renderer& block_damage,
-                unsigned int block_size,
-                float drawing_threshold,
-                glm::vec2 camera_position,
-                glm::vec2 viewport_size) {
-
+void draw_world(
+    UpgradeMenu& upgrade_menu,
+    std::vector<double>& world,
+    std::vector<Block>& world_blocks_states,
+    unsigned int world_width,
+    unsigned int world_height,
+    block_renderer& block,
+    damage_renderer& block_damage,
+    unsigned int block_size,
+    float drawing_threshold,
+    glm::vec2 camera_position,
+    glm::vec2 viewport_size
+) {
   // draw only the blocks that are visible in the viewport                  
   const int first_column = std::max(
       0, static_cast<int>(std::floor((camera_position.x - 0.5 * viewport_size.x) / block_size)));
@@ -1041,7 +1044,7 @@ void draw_world(std::vector<double>& world,
         int ore_type = world_blocks_states[i * world_width + j].get_type();
 
         if (damage_id <= 5) {
-            block.draw_block({position, size, 0}, areaMask, ore_type);
+            block.draw_block({position, size, 0}, areaMask, ore_type, upgrade_menu.get_sixth_sense_lvl());
             block_damage.draw_damage({position, size, 0}, damage_id);
         }
       }
