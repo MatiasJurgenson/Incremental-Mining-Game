@@ -25,7 +25,7 @@ void main() {
         vec2 uvOre = clamp(
             (interpolatedUv + vec2(oreType, 0)) / vec2(4, 1),
             (vec2(oreType, 0) / vec2(4, 1)) + (0.5 / oreTextureSize),
-            (vec2(oreType + 1, 1) / vec2(4, 1)) + (0.5 / oreTextureSize)
+            (vec2(oreType + 1, 1) / vec2(4, 1)) - (0.5 / oreTextureSize)
         );
         vec4 ore = texture(oreTexture, uvOre);
         vec4 block = texture(tileTexture, uvTile);

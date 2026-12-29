@@ -852,14 +852,12 @@ void upgrade_renderer::draw_upgrade(Transform t, int upgrade_id, float alpha) {
 
   this->shader.uniform1i("tileTexture", 0);
   const glm::ivec2 tile = upgrade_tile(upgrade_id);
-  this->shader.uniform1i("tileIndexX", tile.x);
-  this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("tileIndex", tile.x, tile.y);
   this->shader.uniform2f("textureSize", 96.0f, 128.0f);
 
   this->shader.uniform1f("alpha", alpha);
 
-  this->shader.uniform1i("tileCountX", 3);
-  this->shader.uniform1i("tileCountY", 4);
+  this->shader.uniform2f("tileCount", 3.0f, 4.0f);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -909,7 +907,7 @@ void upgrade_info_renderer::draw_upgrade_info(Transform t) {
   glBindTexture(GL_TEXTURE_2D, this->hoverTexture);
   this->shader.uniform1i("tileTexture", 0);
   this->shader.uniform2f("tileIndex", 0, 0);
-  this->shader.uniform2f("textureSize", 94.0f, 64.0f);
+  this->shader.uniform2f("textureSize", 96.0f, 64.0f);
   this->shader.uniform1f("alpha", 1.0f);
   this->shader.uniform2f("tileCount", 1, 1);
 
@@ -919,6 +917,7 @@ void upgrade_info_renderer::draw_upgrade_info(Transform t) {
 }
 
 void pickaxe_renderer::draw_pickaxe(glm::vec2 position, glm::vec2 size, float rotation, int pickaxe_id) {
+  this->shader.use();
   glm::mat4 model = glm::mat4(1.0f);
 
   const glm::vec3 pivot(size.x * 0.85f, size.y * 0.85f, 0.0f); // near handle end
@@ -934,15 +933,14 @@ void pickaxe_renderer::draw_pickaxe(glm::vec2 position, glm::vec2 size, float ro
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->pickaxeTexture);
-  this->shader.uniform1i("blockTexture", 0);
-  this->shader.uniform1i("tileIndexX", pickaxe_id);
-  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform1i("tileTexture", 0);
+  this->shader.uniform1i("oreType", -1);
+  this->shader.uniform2f("tileIndex", static_cast<float>(pickaxe_id), 0.0f);
   this->shader.uniform2f("textureSize", 128.0f, 32.0f);
 
   this->shader.uniform1f("alpha", 1.0f);
 
-  this->shader.uniform1i("tileCountX", 4);
-  this->shader.uniform1i("tileCountY", 1);
+  this->shader.uniform2f("tileCount", 4.0f, 1.0f);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -950,6 +948,7 @@ void pickaxe_renderer::draw_pickaxe(glm::vec2 position, glm::vec2 size, float ro
 }
 
 void highlight_renderer::draw_highlight(glm::vec2 position, glm::vec2 size, float rotation) {
+  this->shader.use();
   glm::mat4 model = glm::mat4(1.0f);
   model = glm::translate(model, glm::vec3(position, 0.0f));
 
@@ -964,15 +963,14 @@ void highlight_renderer::draw_highlight(glm::vec2 position, glm::vec2 size, floa
   //bind the texture
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, this->highlightTexture);
-  this->shader.uniform1i("blockTexture", 0);
-  this->shader.uniform1i("tileIndexX", 0);
-  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform1i("tileTexture", 0);
+  this->shader.uniform1i("oreType", -1);
+  this->shader.uniform2f("tileIndex", 0.0f, 0.0f);
   this->shader.uniform2f("textureSize", 32.0f, 32.0f);
 
   this->shader.uniform1f("alpha", 1.0f);
 
-  this->shader.uniform1i("tileCountX", 1);
-  this->shader.uniform1i("tileCountY", 1);
+  this->shader.uniform2f("tileCount", 1.0f, 1.0f);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -1196,7 +1194,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             }
         }
         // Check if the mouse is over the mining speed upgrade
-        if (mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
+        if (locked_id >= 0 &&
+            mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
             mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) {
 
                 // Draw the upgrade info box and text 
@@ -1223,7 +1222,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             }
         }
 
-        if (mouse_x >= positions[0][unlocked_id].x && mouse_x <= positions[0][unlocked_id].x + block_size &&
+        if (unlocked_id >= 0 &&
+            mouse_x >= positions[0][unlocked_id].x && mouse_x <= positions[0][unlocked_id].x + block_size &&
             mouse_y >= positions[0][unlocked_id].y && mouse_y <= positions[0][unlocked_id].y + block_size) {
             
                 // Draw the upgrade info box and text 
@@ -1248,7 +1248,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             }
         }
         // Check if the mouse is over the stamina upgrade
-        if (mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
+        if (locked_id >= 3 &&
+            mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
             mouse_y >= positions[1][locked_id - 3].y && mouse_y <= positions[1][locked_id - 3].y + block_size) {
             
             
@@ -1274,7 +1275,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
             }
         }
 
-        if (mouse_x >= positions[1][unlocked_id - 3].x && mouse_x <= positions[1][unlocked_id - 3].x + block_size &&
+        if (unlocked_id >= 3 &&
+            mouse_x >= positions[1][unlocked_id - 3].x && mouse_x <= positions[1][unlocked_id - 3].x + block_size &&
             mouse_y >= positions[1][unlocked_id - 3].y && mouse_y <= positions[1][unlocked_id - 3].y + block_size) {
             
                 // Draw the upgrade info box and text 
@@ -1298,7 +1300,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
         }
 
         // Check if the mouse is over the sixth sense upgrade
-        if (mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
+        if (locked_id >= 6 &&
+            mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
             mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) {
             
                 // Draw the upgrade info box and text 
@@ -1324,7 +1327,8 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
         }
 
         // Check if the mouse is over the sixth sense upgrade
-        if (mouse_x >= positions[2][unlocked_id - 6].x && mouse_x <= positions[2][unlocked_id - 6].x + block_size &&
+        if (unlocked_id >= 6 &&
+            mouse_x >= positions[2][unlocked_id - 6].x && mouse_x <= positions[2][unlocked_id - 6].x + block_size &&
             mouse_y >= positions[2][unlocked_id - 6].y && mouse_y <= positions[2][unlocked_id - 6].y + block_size) {
             
                 // Draw the upgrade info box and text 
@@ -1348,18 +1352,19 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
         }
 
         // Draw the pickaxe upgrade info
-        if (mouse_x >= positions[3][locked_id - 9].x && mouse_x <= positions[3][locked_id - 9].x + block_size &&
+        if (locked_id >= 9 &&
+            mouse_x >= positions[3][locked_id - 9].x && mouse_x <= positions[3][locked_id - 9].x + block_size &&
             mouse_y >= positions[3][locked_id - 9].y && mouse_y <= positions[3][locked_id - 9].y + block_size) {
 
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Pickaxe Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Unlocks " + oreNames[upgradeRequirements[locked_id].x - 1] + " pickaxe";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
 
                 // Draw the required ore icon and amount
-                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                ore_icon_renderer.draw_ore_icon({glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0}, upgradeRequirements[locked_id].x);
                 std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
                 text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
 
@@ -1374,11 +1379,12 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
         }
 
         // Draw the pickaxe upgrade info
-        if (mouse_x >= positions[3][unlocked_id - 9].x && mouse_x <= positions[3][unlocked_id - 9].x + block_size &&
+        if (unlocked_id >= 9 &&
+            mouse_x >= positions[3][unlocked_id - 9].x && mouse_x <= positions[3][unlocked_id - 9].x + block_size &&
             mouse_y >= positions[3][unlocked_id - 9].y && mouse_y <= positions[3][unlocked_id - 9].y + block_size) {
 
                 // Draw the upgrade info box and text 
-                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                upgrade_info_renderer.draw_upgrade_info({glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0});
                 std::string upgradeText = "Pickaxe Upgrade: ";
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
                 upgradeText = "Unlocks " + oreNames[upgradeRequirements[unlocked_id].x - 1] + " pickaxe";
@@ -1396,7 +1402,7 @@ void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_
     for (int i = 0; i < oreUnlocked.size(); ++i) {
         if (oreUnlocked[i]) {
 
-            glm::vec2 iconPosition = offset + glm::vec2(i * (block_size / 2 + 10), 0);
+            glm::vec2 iconPosition = offset + glm::vec2(0, i * (block_size / 2 + 5)); // Adjust the vertical spacing as needed
             
             ore_icon_renderer.draw_ore_icon({iconPosition, glm::vec2(block_size / 2), 0}, i);
             std::string oreAmountText = std::to_string(oreAmounts[i]);

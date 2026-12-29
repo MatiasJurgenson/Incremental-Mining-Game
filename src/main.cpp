@@ -181,6 +181,16 @@ bool has_block_between(const std::vector<Block>& blocks,
 }
 
 // block update logic
+glm::vec2 screen_to_world(glm::vec2 screen_position,
+                          glm::vec2 screen_size,
+                          glm::vec2 camera_position,
+                          glm::vec2 world_view_size) {
+  return glm::vec2(
+    camera_position.x - world_view_size.x * 0.5f + screen_position.x * world_view_size.x / screen_size.x,
+    camera_position.y - world_view_size.y * 0.5f + screen_position.y * world_view_size.y / screen_size.y
+  );
+}
+
 glm::ivec2 update_blocks(std::vector<Block>& blocks,
                    glm::vec2 camera_position,
                    glm::vec2 screen_size,
@@ -192,9 +202,11 @@ glm::ivec2 update_blocks(std::vector<Block>& blocks,
   mining_timer -= delta_time * mining_speed;
 
   // Convert mouse position to world coordinates
-  const glm::vec2 mouse_world(
-    camera_position.x - world_view_size.x * 0.5f + static_cast<float>(mouse_x) * world_view_size.x / screen_size.x,
-    camera_position.y - world_view_size.y * 0.5f + static_cast<float>(mouse_y) * world_view_size.y / screen_size.y
+  const glm::vec2 mouse_world = screen_to_world(
+    glm::vec2(static_cast<float>(mouse_x), static_cast<float>(mouse_y)),
+    screen_size,
+    camera_position,
+    world_view_size
   );
 
   // Determine which block the mouse is over
@@ -271,7 +283,7 @@ void update_upgrade_stats(const UpgradeMenu& upgrade_menu) {
   pickaxe_lvl = upgrade_menu.get_pickaxe_level();
 }
 
-void animate_pickaxe(float delta_time, pickaxe_renderer& pickaxe) {
+void animate_pickaxe(float delta_time, pickaxe_renderer& pickaxe, glm::vec2 mouse_world) {
   constexpr float swing_limit = 35.0f;
   static float swing_direction = 1.0f;
   const float swing_step = 360.0f * mining_speed * delta_time;
@@ -296,7 +308,14 @@ void animate_pickaxe(float delta_time, pickaxe_renderer& pickaxe) {
     }
   }
 
-  draw_pickaxe(pickaxe, static_cast<int>(mouse_x), static_cast<int>(mouse_y), BLOCK_SIZE, pickaxe_lvl - 1, pickaxe_angle);
+  draw_pickaxe(
+    pickaxe,
+    static_cast<int>(mouse_world.x),
+    static_cast<int>(mouse_world.y),
+    BLOCK_SIZE,
+    pickaxe_lvl - 1,
+    pickaxe_angle
+  );
 }
 
 int main(int argc, char* argv[]) {
@@ -456,17 +475,17 @@ int main(int argc, char* argv[]) {
       
     // Render game
     } else if (SCREEN == "game") {
-      glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
-
-      shader_block.use();
-      shader_block.uniformMatrix4fv("projection", main_camera->projection);
-      shader_block.uniformMatrix4fv("view", main_camera->view);
+      //glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 
       glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       
       input(delta_time, 300.0f, main_camera, character);
       camera_update(main_camera, character, world_border_left, world_border_right, world_border_top, world_border_bottom);
+
+      shader_block.use();
+      shader_block.uniformMatrix4fv("projection", main_camera->projection);
+      shader_block.uniformMatrix4fv("view", main_camera->view);
 
       const glm::ivec2 mining_target = update_blocks(
         world_blocks_states,
@@ -539,7 +558,16 @@ int main(int argc, char* argv[]) {
       shader_block.use();
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      animate_pickaxe(delta_time, pickaxe);
+      animate_pickaxe(
+        delta_time,
+        pickaxe,
+        screen_to_world(
+          glm::vec2(static_cast<float>(mouse_x), static_cast<float>(mouse_y)),
+          glm::vec2(window_width, window_height),
+          glm::vec2(main_camera->position),
+          glm::vec2(main_camera->view_w, main_camera->view_h)
+        )
+      );
 
       glDisable(GL_BLEND);
     }
