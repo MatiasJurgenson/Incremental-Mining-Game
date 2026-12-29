@@ -116,7 +116,7 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
         if ((mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
             mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) && 
             has_required_ores(locked_id)) {
-            sixth_sense_lvl++;
+            this->sixth_sense_lvl++;
             upgrade_statuses[locked_id] = 1.0f; // Mark as purchased
             if (locked_id + 1 < 9) {
                 upgrade_statuses[locked_id + 1] = 0.5f; // Unlock the next sixth sense upgrade

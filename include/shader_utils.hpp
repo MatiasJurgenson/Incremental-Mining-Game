@@ -123,7 +123,7 @@ class block_renderer {
   public:
     block_renderer(shader_prog&);
     ~block_renderer();
-    void draw_block(Transform t, int, int);
+    void draw_block(Transform t, int, int, int);
 };
 
 // ---------- rendering one block ----------
@@ -235,6 +235,7 @@ class text_renderer {
 // ---------- rendering the world ----------
 
 void draw_world(
+  UpgradeMenu&,
   std::vector<double>&,
   std::vector<Block>& world_blocks_states,
   unsigned int,
