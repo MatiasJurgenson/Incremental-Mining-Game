@@ -475,7 +475,7 @@ int main(int argc, char* argv[]) {
       
     // Render game
     } else if (SCREEN == "game") {
-      //glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+      glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 
       glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
