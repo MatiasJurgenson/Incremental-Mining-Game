@@ -39,7 +39,9 @@ float mining_timer = 0.0f;
 int sixth_sense_lvl = 0;
 int mining_speed = 1;
 int stamina = 100;
-int damage = 20;
+std::vector<int> pickage_damage = {20, 40, 60, 100};
+int pickaxe_lvl = 1;
+float pickaxe_angle = 0.0f;
 
 Inventory inventory;
 
@@ -179,7 +181,7 @@ bool has_block_between(const std::vector<Block>& blocks,
 }
 
 // block update logic
-void update_blocks(std::vector<Block>& blocks,
+glm::ivec2 update_blocks(std::vector<Block>& blocks,
                    glm::vec2 camera_position,
                    glm::vec2 screen_size,
                    glm::vec2 world_view_size,
@@ -187,10 +189,7 @@ void update_blocks(std::vector<Block>& blocks,
                    const Character& character,
                    float delta_time) {
 
-  if (!left_mouse_clicked || !left_mouse_down) {
-    return;
-  }
-
+  mining_timer -= delta_time * mining_speed;
 
   // Convert mouse position to world coordinates
   const glm::vec2 mouse_world(
@@ -221,24 +220,29 @@ void update_blocks(std::vector<Block>& blocks,
 
     // is outmost block
     if (has_block_between(blocks, player_col, player_row, column, row)) {
-      mining_timer -= delta_time * mining_speed;
-      return;
+      return glm::ivec2(-1);
     }
 
     // is in range
     if (glm::dot(offset, offset) > MINING_RANGE * MINING_RANGE) {
-      mining_timer -= delta_time * mining_speed;
-      return;
+      return glm::ivec2(-1);
     }
 
     Block& block = blocks[row * world_width + column];
 
+    if (block.get_type() == 0) {
+      return glm::ivec2(-1);
+    }
+
+    // if not pressed, highlight the block
+    if (!left_mouse_clicked || !left_mouse_down) {
+        return glm::ivec2(column, row);
+    }
+
     // if timer is zero break block else remove time
     if (mining_timer <= 0.0f ) {
       mining_timer = 0.25f;
-      block.take_damage(damage);
-    } else {
-      mining_timer -= delta_time * mining_speed;
+      block.take_damage(pickage_damage[pickaxe_lvl - 1]);
     }
 
     if (block.get_health() <= 0 && block.get_type() != 0) {
@@ -253,14 +257,46 @@ void update_blocks(std::vector<Block>& blocks,
       }
       std::cout << std::endl;
     }
-    
+
+    return glm::ivec2(column, row);
   }
+
+  return glm::ivec2(-1);
 }
 
 void update_upgrade_stats(const UpgradeMenu& upgrade_menu) {
   sixth_sense_lvl = upgrade_menu.get_sixth_sense_lvl();
   mining_speed = upgrade_menu.get_mining_speed();
   stamina = upgrade_menu.get_stamina();
+  pickaxe_lvl = upgrade_menu.get_pickaxe_level();
+}
+
+void animate_pickaxe(float delta_time, pickaxe_renderer& pickaxe) {
+  constexpr float swing_limit = 35.0f;
+  static float swing_direction = 1.0f;
+  const float swing_step = 360.0f * mining_speed * delta_time;
+
+  if (left_mouse_down) {
+    pickaxe_angle += swing_direction * swing_step;
+    if (pickaxe_angle >= swing_limit) {
+      pickaxe_angle = swing_limit;
+      swing_direction = -1.0f;
+    } else if (pickaxe_angle <= -swing_limit) {
+      pickaxe_angle = -swing_limit;
+      swing_direction = 1.0f;
+    }
+  } else {
+    if (pickaxe_angle > swing_step) {
+      pickaxe_angle -= swing_step;
+    } else if (pickaxe_angle < -swing_step) {
+      pickaxe_angle += swing_step;
+    } else {
+      pickaxe_angle = 0.0f;
+      swing_direction = 1.0f;
+    }
+  }
+
+  draw_pickaxe(pickaxe, static_cast<int>(mouse_x), static_cast<int>(mouse_y), BLOCK_SIZE, pickaxe_lvl - 1, pickaxe_angle);
 }
 
 int main(int argc, char* argv[]) {
@@ -321,6 +357,8 @@ int main(int argc, char* argv[]) {
   upgrade_info_renderer upgrade_info = upgrade_info_renderer(shader_tile);
   damage_renderer damage_ren = damage_renderer(shader_tile);
   ore_icon_renderer ore_icons = ore_icon_renderer(shader_tile);
+  pickaxe_renderer pickaxe = pickaxe_renderer(shader_block);
+  highlight_renderer highlight = highlight_renderer(shader_block);
 
   // Initialize text renderer with a font path
   const char* font_paths[] = {
@@ -378,6 +416,7 @@ int main(int argc, char* argv[]) {
     
     // Render upgrade menu
     if (SCREEN == "upgrade") {
+      glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
       upgrade_input(upgradeMenu);
 
@@ -417,6 +456,7 @@ int main(int argc, char* argv[]) {
       
     // Render game
     } else if (SCREEN == "game") {
+      glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 
       shader_block.use();
       shader_block.uniformMatrix4fv("projection", main_camera->projection);
@@ -428,7 +468,7 @@ int main(int argc, char* argv[]) {
       input(delta_time, 300.0f, main_camera, character);
       camera_update(main_camera, character, world_border_left, world_border_right, world_border_top, world_border_bottom);
 
-      update_blocks(
+      const glm::ivec2 mining_target = update_blocks(
         world_blocks_states,
         glm::vec2(main_camera->position.x, main_camera->position.y),
         glm::vec2(window_width, window_height),
@@ -451,6 +491,16 @@ int main(int argc, char* argv[]) {
         glm::vec2(main_camera->position.x, main_camera->position.y),
         glm::vec2(main_camera->view_w, main_camera->view_h)
       );
+
+      if (mining_target.x >= 0) {
+        draw_highlight(
+          highlight,
+          mining_target.x,
+          mining_target.y,
+          static_cast<unsigned int>(BLOCK_SIZE)
+        );
+      }
+
       glDisable(GL_BLEND);
 
       // Character
@@ -485,6 +535,12 @@ int main(int argc, char* argv[]) {
       );
       shader_tile.uniformMatrix4fv("view", glm::mat4(1.f));
       draw_ore_amounts(text, ore_icons, glm::vec2(window_width, window_height), BLOCK_SIZE, glm::vec2(50.0f, 100.0f), inventory);
+
+      shader_block.use();
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      animate_pickaxe(delta_time, pickaxe);
+
       glDisable(GL_BLEND);
     }
 

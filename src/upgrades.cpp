@@ -7,6 +7,7 @@ UpgradeMenu::UpgradeMenu()
     : sixth_sense_lvl(0),
       mining_speed(1),
       stamina(100),
+      pickaxe_level(1),
       upgrade_requirements{
           {1, 10}, // 10 iron for Mining Speed I
           {2, 10}, // 10 gold for Mining Speed II
@@ -16,9 +17,13 @@ UpgradeMenu::UpgradeMenu()
           {3, 10}, // 10 diamond for Stamina III
           {0, 10}, // 10 stone for Sixth Sense I
           {1, 10}, // 10 iron for Sixth Sense II
-          {2, 10}  // 10 gold for Sixth Sense III
+          {2, 10}, // 10 gold for Sixth Sense III
+          {1, 10}, // 10 iron for Pickaxe Upgrade I
+          {2, 10}, // 10 gold for Pickaxe Upgrade II
+          {3, 10}  // 10 diamond for Pickaxe Upgrade III
+
       },
-      upgrade_statuses{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f} {}
+      upgrade_statuses{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f} {}
 
 void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, unsigned int block_size, Inventory& inventory) {
     std::vector<int> ores = inventory.get_ore_counts();
@@ -36,11 +41,11 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
     int regular_buffer = 100;
 
     int buffer_x = (viewport_size.x - 3 * block_size - regular_buffer * 2) / 2;
-    int buffer_y = (viewport_size.y - 3 * block_size - regular_buffer * 2) / 2;
+    int buffer_y = (viewport_size.y - 4 * block_size - regular_buffer * 2) / 2;
 
-    glm::vec2 positions[3][3];
+    glm::vec2 positions[4][3];
 
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 3; ++j) {
             // Adjust the position to account for the buffer
             positions[i][j] = glm::vec2(buffer_x + regular_buffer * j + j * block_size, buffer_y + regular_buffer * i + i * block_size);    
@@ -119,11 +124,38 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             if (locked_id == 6) {
                 upgrade_statuses[0] = 0.5f; // Unlock the mining speed upgrade
                 upgrade_statuses[3] = 0.5f; // Unlock the stamina upgrade
+                upgrade_statuses[9] = 0.5f; // Unlock the pickaxe upgrade
             }
 
             // Deduct the required ores from the inventory
             inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Sixth Sense Upgrade Purchased! Level: " << sixth_sense_lvl << std::endl;
+        }
+    }
+
+    // pickaxe upgrades are in the fourth row (indices 9, 10, 11)
+    if (upgrade_statuses[9] == 0.5f || upgrade_statuses[10] == 0.5f || upgrade_statuses[11] == 0.5f) {
+        int locked_id = -1;
+        for (int i = 9; i < 12; ++i) {
+            if (upgrade_statuses[i] == 0.5f) {
+                locked_id = i;
+                break;
+            }
+        }
+
+        // Check if the mouse is over the pickaxe upgrade
+        if ((mouse_x >= positions[3][locked_id - 9].x && mouse_x <= positions[3][locked_id - 9].x + block_size &&
+            mouse_y >= positions[3][locked_id - 9].y && mouse_y <= positions[3][locked_id - 9].y + block_size) && 
+            has_required_ores(locked_id)) {
+            pickaxe_level++;
+            upgrade_statuses[locked_id] = 1.0f; // Mark as purchased
+            if (locked_id + 1 < 12) {
+                upgrade_statuses[locked_id + 1] = 0.5f; // Unlock the next pickaxe upgrade
+            }
+
+            // Deduct the required ores from the inventory
+            inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
+            std::cout << "Pickaxe Upgrade Purchased! Level: " << pickaxe_level << std::endl;
         }
     }
 

@@ -118,6 +118,9 @@ namespace {
             case 6: return {0, 2}; // Sixth Sense I
             case 7: return {1, 2}; // Sixth Sense II
             case 8: return {2, 2}; // Sixth Sense III
+            case 9: return {0, 3}; // pickaxe up I
+            case 10: return {1, 3}; // pickaxe up II
+            case 11: return {2, 3}; // pickaxe up III
             default: throw std::out_of_range("Invalid upgrade id");
         }
     }
@@ -164,6 +167,18 @@ ore_icon_renderer::ore_icon_renderer(shader_prog& sp) : shader(sp) {
     this->oreIconsTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/ore_icons.png");
 
     this->init_ore_icons();
+}
+
+pickaxe_renderer::pickaxe_renderer(shader_prog& sp) : shader(sp) {
+    this->pickaxeTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/pickaxe.png");
+
+    this->init_pickaxe();
+}
+
+highlight_renderer::highlight_renderer(shader_prog& sp) : shader(sp) {
+    this->highlightTexture = load_texture(GL_TEXTURE_2D, GL_RGBA, TASK_ROOT_PATH "/data/highlight.png");
+
+    this->init_highlight();
 }
 
 /**
@@ -426,6 +441,14 @@ ore_icon_renderer::~ore_icon_renderer() {
     glDeleteVertexArrays(1, &this->blockVAO);
 }
 
+highlight_renderer::~highlight_renderer() {
+    glDeleteVertexArrays(1, &this->blockVAO);
+}
+
+pickaxe_renderer::~pickaxe_renderer() {
+    glDeleteVertexArrays(1, &this->blockVAO);
+}
+
 void block_renderer::init_block() {
   GLuint blockVBO;
   GLuint blockEBO;
@@ -559,6 +582,72 @@ void upgrade_info_renderer::init_upgrade_info() {
 }
 
 void ore_icon_renderer::init_ore_icons() {
+  GLuint blockVBO;
+  GLuint blockEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->blockVAO);
+  glGenBuffers(1, &blockVBO);
+  glGenBuffers(1, &blockEBO);
+
+  glBindVertexArray(this->blockVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, blockVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, blockEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
+void pickaxe_renderer::init_pickaxe() {
+  GLuint blockVBO;
+  GLuint blockEBO;
+  float vertices[] = {
+    0.0f, 0.0f,
+    0.0f, 1.0f,
+    1.0f, 0.0f,
+    1.0f, 1.0f
+  };
+
+  unsigned int indices[] = {
+    0, 2, 1,
+    2, 3, 1
+  };
+
+  glGenVertexArrays(1, &this->blockVAO);
+  glGenBuffers(1, &blockVBO);
+  glGenBuffers(1, &blockEBO);
+
+  glBindVertexArray(this->blockVAO);
+
+  glBindBuffer(GL_ARRAY_BUFFER, blockVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, blockEBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindVertexArray(0);
+}
+
+void highlight_renderer::init_highlight() {
   GLuint blockVBO;
   GLuint blockEBO;
   float vertices[] = {
@@ -763,10 +852,14 @@ void upgrade_renderer::draw_upgrade(Transform t, int upgrade_id, float alpha) {
 
   this->shader.uniform1i("tileTexture", 0);
   const glm::ivec2 tile = upgrade_tile(upgrade_id);
-  this->shader.uniform2f("tileIndex", tile.x, tile.y);
-  this->shader.uniform2f("textureSize", 96.0f, 96.0f);
+  this->shader.uniform1i("tileIndexX", tile.x);
+  this->shader.uniform1i("tileIndexY", tile.y);
+  this->shader.uniform2f("textureSize", 96.0f, 128.0f);
+
   this->shader.uniform1f("alpha", alpha);
-  this->shader.uniform2f("tileCount", 3, 3);
+
+  this->shader.uniform1i("tileCountX", 3);
+  this->shader.uniform1i("tileCountY", 4);
 
   glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
@@ -821,6 +914,67 @@ void upgrade_info_renderer::draw_upgrade_info(Transform t) {
   this->shader.uniform2f("tileCount", 1, 1);
 
   glBindVertexArray(this->upgrade_infoVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void pickaxe_renderer::draw_pickaxe(glm::vec2 position, glm::vec2 size, float rotation, int pickaxe_id) {
+  glm::mat4 model = glm::mat4(1.0f);
+
+  const glm::vec3 pivot(size.x * 0.85f, size.y * 0.85f, 0.0f); // near handle end
+
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+  model = glm::translate(model, pivot);
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0, 0, 1));
+  model = glm::translate(model, -pivot);
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->pickaxeTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileIndexX", pickaxe_id);
+  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform2f("textureSize", 128.0f, 32.0f);
+
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 4);
+  this->shader.uniform1i("tileCountY", 1);
+
+  glBindVertexArray(this->blockVAO);
+  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+  glBindVertexArray(0);
+}
+
+void highlight_renderer::draw_highlight(glm::vec2 position, glm::vec2 size, float rotation) {
+  glm::mat4 model = glm::mat4(1.0f);
+  model = glm::translate(model, glm::vec3(position, 0.0f));
+
+  model = glm::translate(model, glm::vec3(0.5f * size.x, 0.5f * size.y, 0.0f));
+  model = glm::rotate(model, glm::radians(rotation), glm::vec3(0.0f, 0.0f, 1.0f));
+  model = glm::translate(model, glm::vec3(-0.5f * size.x, -0.5f * size.y, 0.0f));
+
+  model = glm::scale(model, glm::vec3(size, 1.0f));
+
+  this->shader.uniformMatrix4fv("model", model);
+
+  //bind the texture
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, this->highlightTexture);
+  this->shader.uniform1i("blockTexture", 0);
+  this->shader.uniform1i("tileIndexX", 0);
+  this->shader.uniform1i("tileIndexY", 0);
+  this->shader.uniform2f("textureSize", 32.0f, 32.0f);
+
+  this->shader.uniform1f("alpha", 1.0f);
+
+  this->shader.uniform1i("tileCountX", 1);
+  this->shader.uniform1i("tileCountY", 1);
+
+  glBindVertexArray(this->blockVAO);
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
   glBindVertexArray(0);
 }
@@ -970,9 +1124,9 @@ void draw_upgrade_menu(upgrade_renderer& upgrade_renderer,
     int regular_buffer = 100;
 
     int buffer_x = (viewport_size.x - 3 * block_size - regular_buffer * 2) / 2;
-    int buffer_y = (viewport_size.y - 3 * block_size - regular_buffer * 2) / 2;
+    int buffer_y = (viewport_size.y - 4 * block_size - regular_buffer * 2) / 2;
 
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 3; ++j) {
             // Adjust the position to account for the buffer
             glm::vec2 position = glm::vec2(buffer_x + regular_buffer * j + j * block_size, buffer_y + regular_buffer * i + i * block_size);
@@ -1021,11 +1175,11 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
     int regular_buffer = 100;
 
     int buffer_x = (viewport_size.x - 3 * block_size - regular_buffer * 2) / 2;
-    int buffer_y = (viewport_size.y - 3 * block_size - regular_buffer * 2) / 2;
+    int buffer_y = (viewport_size.y - 4 * block_size - regular_buffer * 2) / 2;
 
-    glm::vec2 positions[3][3];
+    glm::vec2 positions[4][3];
 
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 3; ++j) {
             // Adjust the position to account for the buffer
             positions[i][j] = glm::vec2(buffer_x + regular_buffer * j + j * block_size, buffer_y + regular_buffer * i + i * block_size);    
@@ -1181,7 +1335,58 @@ void draw_upgrade_hover_info(upgrade_info_renderer& upgrade_info_renderer,
                 text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
             
         }
-    } 
+    }
+    
+    // pickaxe
+    if (upgradeStatuses[9] == 0.5f || upgradeStatuses[10] == 0.5f || upgradeStatuses[11] == 0.5f || upgradeStatuses[9] == 1.0f || upgradeStatuses[10] == 1.0f || upgradeStatuses[11] == 1.0f) {
+        int locked_id = -1;
+        for (int i = 9; i < 12; ++i) {
+            if (upgradeStatuses[i] == 0.5f) {
+                locked_id = i;
+                break;
+            }
+        }
+
+        // Draw the pickaxe upgrade info
+        if (mouse_x >= positions[3][locked_id - 9].x && mouse_x <= positions[3][locked_id - 9].x + block_size &&
+            mouse_y >= positions[3][locked_id - 9].y && mouse_y <= positions[3][locked_id - 9].y + block_size) {
+
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Pickaxe Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Unlocks " + oreNames[upgradeRequirements[locked_id].x - 1] + " pickaxe";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+
+                // Draw the required ore icon and amount
+                ore_icon_renderer.draw_ore_icon(glm::vec2(mouse_x + 20, mouse_y + 210), glm::vec2(block_size / 2), 0, upgradeRequirements[locked_id].x);
+                std::string oreAmountText = std::to_string(oreAmounts[upgradeRequirements[locked_id].x]) + " / " + std::to_string(static_cast<int>(upgradeRequirements[locked_id].y));
+                text_renderer.draw_text(oreAmountText, mouse_x + 70, mouse_y + 250, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+
+        }
+
+        int unlocked_id = -1;
+        for (int i = 9; i < 12; ++i) {
+            if (upgradeStatuses[i] == 1.0f) {
+                unlocked_id = i;
+                break;
+            }
+        }
+
+        // Draw the pickaxe upgrade info
+        if (mouse_x >= positions[3][unlocked_id - 9].x && mouse_x <= positions[3][unlocked_id - 9].x + block_size &&
+            mouse_y >= positions[3][unlocked_id - 9].y && mouse_y <= positions[3][unlocked_id - 9].y + block_size) {
+
+                // Draw the upgrade info box and text 
+                upgrade_info_renderer.draw_upgrade_info(glm::vec2(mouse_x, mouse_y), glm::vec2(block_size * 4.5, block_size * 3), 0);
+                std::string upgradeText = "Pickaxe Upgrade: ";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 50, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+                upgradeText = "Unlocks " + oreNames[upgradeRequirements[unlocked_id].x - 1] + " pickaxe";
+                text_renderer.draw_text(upgradeText, mouse_x + 20, mouse_y + 100, 0.75f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
+        }
+
+    }
+
 }
 
 void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_renderer, glm::vec2 viewport_size, unsigned int block_size, glm::vec2 offset, Inventory& inventory) {
@@ -1199,5 +1404,25 @@ void draw_ore_amounts(text_renderer& text_renderer, ore_icon_renderer& ore_icon_
             text_renderer.draw_text(oreAmountText, textPosition.x, textPosition.y, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), viewport_size.x, viewport_size.y);
         }
     }
+}
+
+void draw_pickaxe(pickaxe_renderer& pickaxe_renderer, 
+                        int mouse_x,
+                        int mouse_y, 
+                        unsigned int block_size,
+                        int pickaxe_id,
+                        float rotation) {
+
+    glm::vec2 size = glm::vec2(block_size * 1.5f); // Adjust the size of the pickaxe as needed
+    pickaxe_renderer.draw_pickaxe(glm::vec2(mouse_x - block_size / 2, mouse_y - block_size / 2 ), size, rotation, pickaxe_id);
+}
+
+void draw_highlight(highlight_renderer& highlight_renderer, 
+                        int collumn,
+                        int row, 
+                        unsigned int block_size) {
+
+    glm::vec2 size = glm::vec2(block_size);
+    highlight_renderer.draw_highlight(glm::vec2(collumn * block_size, row * block_size), size, 0);
 }
     

@@ -182,6 +182,32 @@ class ore_icon_renderer {
     void draw_ore_icon(Transform t, int);
 };
 
+// ---------- rendering pickaxe ----------
+class pickaxe_renderer {
+  private:
+    shader_prog& shader;
+    GLuint blockVAO;
+    GLuint pickaxeTexture;
+    void init_pickaxe();
+  public:
+    pickaxe_renderer(shader_prog&);
+    ~pickaxe_renderer();
+    void draw_pickaxe(glm::vec2, glm::vec2, float, int);
+};
+
+
+// ---------- rendering highlight ----------
+class highlight_renderer {
+  private:
+    shader_prog& shader;
+    GLuint blockVAO;
+    GLuint highlightTexture;
+    void init_highlight();
+  public:
+    highlight_renderer(shader_prog&);
+    ~highlight_renderer();
+    void draw_highlight(glm::vec2, glm::vec2, float);
+};
 // ---------- rendering text ----------
 
 struct text_glyph {
@@ -255,5 +281,9 @@ void draw_upgrade_hover_info(
 void draw_ore_icons(ore_icon_renderer&);
 
 void draw_ore_amounts(text_renderer&, ore_icon_renderer&, glm::vec2, unsigned int, glm::vec2, Inventory&);
+
+void draw_pickaxe(pickaxe_renderer&, int, int, unsigned int, int, float);
+
+void draw_highlight(highlight_renderer&, int, int, unsigned int);
 
 #endif
