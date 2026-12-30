@@ -1,7 +1,7 @@
 #include "upgrades.hpp"
 #include "shader_utils.hpp"
 #include "inventory.hpp"
-Inventory::Inventory() : ore_counts(5, 99), unlocked(5, false) {} // 5 ore types initialized to 0
+Inventory::Inventory() : ore_counts(5, 0), unlocked(5, false) {} // 5 ore types initialized to 0
 
 void Inventory::unlock(int ore_type) {
         unlocked[ore_type] = true;
