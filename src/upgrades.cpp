@@ -2,6 +2,7 @@
 #include <iostream>
 #include "shader_utils.hpp"
 #include "inventory.hpp"
+#include "audio.hpp"
 
 UpgradeMenu::UpgradeMenu()
     : sixth_sense_lvl(0),
@@ -74,6 +75,14 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             // Deduct the required ores from the inventory
             inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Mining Speed Upgrade Purchased! current speed: " << mining_speed << std::endl;
+
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/upgrade_get.wav", 0.5f);
+        } else if ((mouse_x >= positions[0][locked_id].x && mouse_x <= positions[0][locked_id].x + block_size &&
+            mouse_y >= positions[0][locked_id].y && mouse_y <= positions[0][locked_id].y + block_size) && 
+            !has_required_ores(locked_id)) {
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/denied.wav", 0.5f);
         }
     }
 
@@ -99,6 +108,14 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             // Deduct the required ores from the inventory
             inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Stamina Upgrade Purchased! current stamina: " << stamina << std::endl;
+
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/upgrade_get.wav", 0.5f);
+        } else if ((mouse_x >= positions[1][locked_id - 3].x && mouse_x <= positions[1][locked_id - 3].x + block_size &&
+            mouse_y >= positions[1][locked_id - 3].y && mouse_y <= positions[1][locked_id - 3].y + block_size) && 
+            !has_required_ores(locked_id)) {
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/denied.wav", 0.5f);
         }
     }
 
@@ -130,6 +147,13 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             // Deduct the required ores from the inventory
             inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Sixth Sense Upgrade Purchased! Level: " << sixth_sense_lvl << std::endl;
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/upgrade_get.wav", 0.5f);
+        } else if ((mouse_x >= positions[2][locked_id - 6].x && mouse_x <= positions[2][locked_id - 6].x + block_size &&
+            mouse_y >= positions[2][locked_id - 6].y && mouse_y <= positions[2][locked_id - 6].y + block_size) && 
+            !has_required_ores(locked_id)) {
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/denied.wav", 0.5f);
         }
     }
 
@@ -156,6 +180,13 @@ void UpgradeMenu::update(float mouse_x, float mouse_y, glm::vec2 viewport_size, 
             // Deduct the required ores from the inventory
             inventory.update(static_cast<int>(upgrade_requirements[locked_id].x), -static_cast<int>(upgrade_requirements[locked_id].y));
             std::cout << "Pickaxe Upgrade Purchased! Level: " << pickaxe_level << std::endl;
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/upgrade_get.wav", 0.5f);
+        } else if ((mouse_x >= positions[3][locked_id - 9].x && mouse_x <= positions[3][locked_id - 9].x + block_size &&
+            mouse_y >= positions[3][locked_id - 9].y && mouse_y <= positions[3][locked_id - 9].y + block_size) && 
+            !has_required_ores(locked_id)) {
+            // Play a sound effect
+            game_audio.play(TASK_ROOT_PATH "/data/denied.wav", 0.5f);
         }
     }
 

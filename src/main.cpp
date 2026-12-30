@@ -19,6 +19,7 @@
 #include "upgrades.hpp"
 #include "inventory.hpp"
 #include "block.hpp"
+#include "audio.hpp"
 
 const int world_width = 128;
 const int world_height = 256;
@@ -34,6 +35,8 @@ const float world_border_top = 0;
 const float MINING_RANGE = BLOCK_SIZE * 3.0f;
 const float SPEED = 300.0f;
 float mining_timer = 0.0f;
+float pickaxe_sound_timer = 0.0f;
+float walking_sound_timer = 0.0f;
 
 // base stats for upgrades
 int sixth_sense_lvl = 0;
@@ -42,6 +45,23 @@ int stamina = 100;
 std::vector<int> pickage_damage = {20, 40, 60, 100};
 int pickaxe_lvl = 1;
 float pickaxe_angle = 0.0f;
+
+void play_pickaxe_sound(float delta_time) {
+  pickaxe_sound_timer -= delta_time;
+  if (pickaxe_sound_timer <= 0.0f) {
+    game_audio.play(TASK_ROOT_PATH "/data/mining.wav", 0.175f / std::min(static_cast<float>(mining_speed), 3.0f));
+    pickaxe_sound_timer = 0.3 - 0.05 * std::min(static_cast<float>(mining_speed), 2.0f);
+  }
+}
+
+void play_walking_sound(float delta_time, const Character& character) {
+  walking_sound_timer -= delta_time;
+
+  if (character.onGround && character.moveDirection.x != 0.0f && walking_sound_timer <= 0.0f) {
+    game_audio.play(TASK_ROOT_PATH "/data/walking.wav", 0.5f);
+    walking_sound_timer = 0.3f; // Reset the timer for the next sound
+  } 
+}
 
 Inventory inventory;
 
@@ -79,15 +99,18 @@ static void input(float delta_time, float speed, Camera* camera, Character& char
   glm::vec2 direction(0.0f);
   if (keyboard.at(GLFW_KEY_W)) {
     character.jump();
+
   }
   if (keyboard.at(GLFW_KEY_A)) {
     direction.x -= 1.0f;
+    play_walking_sound(delta_time, character);
   }
   //if (keyboard.at(GLFW_KEY_S)) {
     //direction.y +=1.0f;
   //}
   if (keyboard.at(GLFW_KEY_D)) {
     direction.x += 1.0f;
+    play_walking_sound(delta_time, character);
   }
   character.move(direction);
 }
@@ -129,8 +152,10 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
     if (key == GLFW_KEY_E && action == GLFW_PRESS) {
       if (SCREEN == "game") {
         SCREEN = "upgrade";
+        game_audio.play_loop(ADD_ROOT("data/upgrade_menu.wav"), 0.25f);
       } else if (SCREEN == "upgrade") {
         SCREEN = "game";
+        game_audio.play_loop(ADD_ROOT("data/game_back.wav"), 0.25f);
       }
       std::cout << "Switched to screen: " << SCREEN << std::endl;
     } else if (keyboard.find(key) != keyboard.end()) {
@@ -255,9 +280,11 @@ glm::ivec2 update_blocks(std::vector<Block>& blocks,
     if (mining_timer <= 0.0f ) {
       mining_timer = 0.25f;
       block.take_damage(pickage_damage[pickaxe_lvl - 1]);
+      game_audio.play(ADD_ROOT("data/breaking.wav"), 0.35f / std::min(static_cast<float>(mining_speed), 3.0f));
     }
 
     if (block.get_health() <= 0 && block.get_type() != 0) {
+      game_audio.play(ADD_ROOT("data/break.wav"), 0.35f / std::min(static_cast<float>(mining_speed), 3.0f));
       inventory.update(block.get_type() - 1, 1);
       block.update_type(0); // Change to air
       world[row * world_width + column] = 0.0; // Update world
@@ -289,6 +316,8 @@ void animate_pickaxe(float delta_time, pickaxe_renderer& pickaxe, glm::vec2 mous
   const float swing_step = 360.0f * mining_speed * delta_time;
 
   if (left_mouse_down) {
+    play_pickaxe_sound(delta_time);
+
     pickaxe_angle += swing_direction * swing_step;
     if (pickaxe_angle >= swing_limit) {
       pickaxe_angle = swing_limit;
@@ -344,6 +373,8 @@ int main(int argc, char* argv[]) {
   }
 
   glfwMakeContextCurrent(win);
+  game_audio.initialize();
+  game_audio.play_loop(ADD_ROOT("data/game_back.wav"), 0.25f);
   glewExperimental = GL_TRUE;
   GLenum status = glewInit();
 
@@ -586,6 +617,7 @@ int main(int argc, char* argv[]) {
   }
 
   destroyQuad(charModel);
+  game_audio.shutdown();
   glfwTerminate();
   exit(EXIT_SUCCESS);
 }

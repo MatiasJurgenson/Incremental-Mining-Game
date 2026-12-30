@@ -2,6 +2,7 @@
 #include "glm/glm.hpp"
 #include <algorithm>
 #include <cmath>
+#include "audio.hpp"
 
 Character::Character(glm::vec2 startPosition)
     : position(startPosition),
@@ -39,5 +40,6 @@ void Character::jump() {
     if(onGround) {
         velocity.y = -jumpStrength;
         onGround = false;
+        game_audio.play(TASK_ROOT_PATH "/data/jump.wav", 0.5f);
     }
 }
