@@ -11,6 +11,7 @@ find_package(OpenGL REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
+find_path(MINIAUDIO_INCLUDE_DIRS "miniaudio.h" REQUIRED)
 
 FetchContent_Declare(
   stb
@@ -21,6 +22,7 @@ FetchContent_MakeAvailable(stb)
 
 add_executable(game
   src/main.cpp
+  src/audio.cpp
   src/utils.cpp
   src/shader_utils.cpp
   src/texture_util.cpp
@@ -43,6 +45,7 @@ target_compile_definitions(game PRIVATE
 target_include_directories(game PRIVATE
   include
   ${stb_SOURCE_DIR}
+  ${MINIAUDIO_INCLUDE_DIRS}
 )
 
 target_link_libraries(game PRIVATE
@@ -51,4 +54,12 @@ target_link_libraries(game PRIVATE
   GLEW::GLEW
   glm::glm-header-only
   Freetype::Freetype
+  ${CMAKE_DL_LIBS}
 )
+
+find_package(Threads REQUIRED)
+target_link_libraries(game PRIVATE Threads::Threads)
+
+if(UNIX)
+  target_link_libraries(game PRIVATE m)
+endif()

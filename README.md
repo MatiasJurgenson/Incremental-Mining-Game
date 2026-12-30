@@ -21,4 +21,13 @@ On Windows:
 The Windows preset requires CMake 4.5 or newer and Visual Studio 18 2026.
 
 To move around, use arrow keys or WASD.
-...
+
+#
+
+### Credits
+Sound effects were made using bfxr.
+
+Freesound.org music used:
+* upgrade menu theme - Venus17
+* mine background theme - Gustavo_Alivera
+
